@@ -3,20 +3,34 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Toast from './components/Toast';
 import AuthModal from './components/AuthModal';
+import CartDrawer from './components/CartDrawer';
 import Home from './pages/Home';
 import AIStylist from './pages/AIStylist';
 import ProductCatalog from './pages/ProductCatalog';
 import BudgetCollection from './pages/BudgetCollection';
 import ExploreStyles from './pages/ExploreStyles';
+import Checkout from './pages/Checkout';
 import Dashboard from './pages/Dashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import AboutUs from './pages/AboutUs';
 import { getStorefront, getProductById, getRelatedProducts } from './services/api';
-import { X, Heart, RefreshCw, AlertCircle } from 'lucide-react';
+import {
+  addWishlistItemApi,
+  fetchWishlist,
+  moveWishlistToCartApi,
+  removeWishlistItemApi,
+} from './services/commerceApi';
+import { useAuth } from './context/AuthContext';
+import { useCart } from './context/CartContext';
+import { X, Heart, ShoppingBag, RefreshCw, AlertCircle } from 'lucide-react';
 
 export default function App() {
+  const { isAuthenticated, profile } = useAuth();
+  const { addItem: addCartItem, setCartOpen, refreshCart } = useCart();
+
   const [activePage, setActivePage] = useState('home');
   const [pageParam, setPageParam] = useState(null);
+  const [addingToBag, setAddingToBag] = useState(false);
 
   // Dynamic storefront state (backed by FastAPI + PostgreSQL)
   const [storefront, setStorefront] = useState(null);
@@ -94,6 +108,36 @@ export default function App() {
     loadStorefront();
   }, [loadStorefront]);
 
+  // Sync wishlist from PostgreSQL when authenticated
+  useEffect(() => {
+    if (!isAuthenticated || !profile) return;
+    fetchWishlist()
+      .then((rows) => {
+        if (Array.isArray(rows)) {
+          setFavorites(
+            rows.map((w) => ({
+              id: w.product_id,
+              wishlist_id: w.id,
+              product_id: w.product_id,
+              variant_id: w.variant_id,
+              sku: w.sku,
+              name: w.name,
+              brand: w.brand,
+              category: w.category,
+              price: Number(w.price),
+              discountPercentage: Number(w.discount_percentage || 0),
+              image: w.image,
+              size: w.size,
+              color: w.color,
+              rating: w.rating !== null ? Number(w.rating) : null,
+              is_demo: Boolean(w.is_demo),
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated, profile]);
+
   // Close product detail modal on Escape key
   useEffect(() => {
     if (!selectedProductDetail) return undefined;
@@ -130,20 +174,85 @@ export default function App() {
     showToast('Outfit removed from dashboard.');
   };
 
-  const handleFavoriteProduct = (product) => {
+  const handleFavoriteProduct = async (product, variant = null) => {
     const pId = product.id || product.product_id;
-    if (favorites.some((f) => (f.id || f.product_id) === pId)) {
+    const existing = favorites.find((f) => (f.id || f.product_id) === pId);
+    if (existing) {
       setFavorites((prev) => prev.filter((f) => (f.id || f.product_id) !== pId));
-      showToast('Removed from favorites.');
-    } else {
-      setFavorites((prev) => [product, ...prev]);
-      showToast('Added to your favorites!');
+      if (isAuthenticated && profile && existing.wishlist_id) {
+        await removeWishlistItemApi(existing.wishlist_id).catch(() => {});
+      }
+      showToast('Removed from wishlist.');
+      return;
+    }
+
+    if (isAuthenticated && profile && Number.isFinite(Number(product.id))) {
+      try {
+        const saved = await addWishlistItemApi({
+          product_id: Number(product.id),
+          variant_id: variant?.id ? Number(variant.id) : null,
+          size: variant?.size || null,
+          color: variant?.color || product.color || null,
+        });
+        setFavorites((prev) => [
+          { ...product, wishlist_id: saved.id, variant_id: saved.variant_id, size: saved.size },
+          ...prev,
+        ]);
+        showToast('Saved to your wishlist!');
+        return;
+      } catch (err) {
+        showToast(err.message || 'Could not save to wishlist.', 'error');
+        return;
+      }
+    }
+
+    setFavorites((prev) => [product, ...prev]);
+    showToast('Saved to your wishlist!');
+  };
+
+  const handleRemoveFavorite = async (id, wishlistId = null) => {
+    setFavorites((prev) => prev.filter((f) => (f.id || f.product_id) !== id));
+    if (isAuthenticated && profile && wishlistId) {
+      await removeWishlistItemApi(wishlistId).catch(() => {});
+    }
+    showToast('Removed from wishlist.');
+  };
+
+  const handleMoveFavoriteToCart = async (product) => {
+    try {
+      if (isAuthenticated && profile && product.wishlist_id) {
+        await moveWishlistToCartApi(product.wishlist_id);
+        setFavorites((prev) => prev.filter((f) => f.wishlist_id !== product.wishlist_id));
+        await refreshCart();
+      } else {
+        await addCartItem({ product, size: product.size || null, color: product.color || null, quantity: 1 });
+        setFavorites((prev) => prev.filter((f) => (f.id || f.product_id) !== (product.id || product.product_id)));
+      }
+      setCartOpen(true);
+      showToast('Moved to shopping bag!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Unable to move item to bag.', 'error');
     }
   };
 
-  const handleRemoveFavorite = (id) => {
-    setFavorites((prev) => prev.filter((f) => (f.id || f.product_id) !== id));
-    showToast('Removed from favorites.');
+  const handleAddToBag = async (product, variant = null) => {
+    setAddingToBag(true);
+    try {
+      await addCartItem({
+        product,
+        variant,
+        size: variant?.size || (Array.isArray(product.sizes) && product.sizes[0]) || null,
+        color: variant?.color || product.color || null,
+        quantity: 1,
+      });
+      setSelectedProductDetail(null);
+      setCartOpen(true);
+      showToast('Added to shopping bag!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not add item to bag.', 'error');
+    } finally {
+      setAddingToBag(false);
+    }
   };
 
   const fetchProductDetail = async (identifier) => {
@@ -289,9 +398,19 @@ export default function App() {
           <Dashboard
             savedOutfits={savedOutfits}
             favorites={favorites}
+            initialTab={pageParam?.tab || 'saved-looks'}
             onSelectProduct={handleSelectProduct}
             onRemoveSavedOutfit={handleRemoveSavedOutfit}
             onRemoveFavorite={handleRemoveFavorite}
+            onMoveFavoriteToCart={handleMoveFavoriteToCart}
+            setActivePage={handleNavigate}
+            onOpenAuth={openAuthModal}
+            showToast={showToast}
+          />
+        )}
+
+        {activePage === 'checkout' && (
+          <Checkout
             setActivePage={handleNavigate}
             onOpenAuth={openAuthModal}
             showToast={showToast}
@@ -514,8 +633,29 @@ export default function App() {
 
                 <div className="space-y-2 pt-4">
                   <button
-                    onClick={() => handleFavoriteProduct(selectedProductDetail)}
-                    className="w-full bg-[#000000] text-[#EFEDE8] py-3.5 text-xs uppercase tracking-widest font-bold flex items-center justify-center gap-2 hover:bg-[#333333] transition-colors"
+                    disabled={
+                      addingToBag ||
+                      (displayedStock !== null &&
+                        displayedStock !== undefined &&
+                        displayedStock <= 0)
+                    }
+                    onClick={() => handleAddToBag(selectedProductDetail, selectedVariant)}
+                    className="w-full bg-[#000000] text-[#EFEDE8] py-3.5 text-xs uppercase tracking-widest font-bold flex items-center justify-center gap-2 hover:bg-[#333333] transition-colors disabled:opacity-50"
+                  >
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>
+                      {displayedStock !== null &&
+                      displayedStock !== undefined &&
+                      displayedStock <= 0
+                        ? 'OUT OF STOCK'
+                        : addingToBag
+                        ? 'ADDING...'
+                        : 'ADD TO BAG'}
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => handleFavoriteProduct(selectedProductDetail, selectedVariant)}
+                    className="w-full border border-[#000000] text-[#000000] py-3 text-xs uppercase tracking-widest font-bold flex items-center justify-center gap-2 hover:bg-[#EFEDE8] transition-colors"
                   >
                     <Heart
                       className={`w-4 h-4 ${
@@ -523,7 +663,7 @@ export default function App() {
                       }`}
                     />
                     <span>
-                      {selectedProductIsFavorite ? 'REMOVE FROM FAVORITES' : 'ADD TO FAVORITES'}
+                      {selectedProductIsFavorite ? 'REMOVE FROM WISHLIST' : 'SAVE TO WISHLIST'}
                     </span>
                   </button>
                 </div>
@@ -575,6 +715,11 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <CartDrawer
+        onCheckout={() => handleNavigate('checkout')}
+        showToast={showToast}
+      />
 
       <AuthModal
         isOpen={authModal.open}

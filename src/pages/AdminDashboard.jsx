@@ -18,6 +18,7 @@ import {
   Sliders,
   LayoutGrid,
   Upload,
+  ShoppingBag,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import BrandsTab from '../components/admin/BrandsTab';
@@ -25,6 +26,7 @@ import CollectionsTab from '../components/admin/CollectionsTab';
 import VariantsTab from '../components/admin/VariantsTab';
 import HomepageTab from '../components/admin/HomepageTab';
 import BulkImportTab from '../components/admin/BulkImportTab';
+import OrdersTab from '../components/admin/OrdersTab';
 import { listAdminBrands } from '../services/adminMarketplaceApi';
 import {
   listAdminProducts,
@@ -658,6 +660,15 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
             <Upload className="w-4 h-4" />
             <span>BULK IMPORT</span>
           </button>
+          <button
+            onClick={() => setActiveTab('orders')}
+            className={`pb-4 flex items-center gap-2 ${
+              activeTab === 'orders' ? 'border-b-2 border-[#000000] text-[#000000]' : 'text-[#777777]'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>ORDERS</span>
+          </button>
         </div>
 
         {/* PRODUCTS TAB */}
@@ -948,6 +959,7 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
             }}
           />
         )}
+        {activeTab === 'orders' && <OrdersTab showToast={showToast} />}
       </div>
 
       {/* PRODUCT CREATE/EDIT MODAL */}

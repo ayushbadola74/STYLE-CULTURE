@@ -10,8 +10,15 @@ import {
   AlertCircle,
   Check,
   RefreshCw,
+  Package,
+  MapPin,
+  Bell,
+  ShoppingBag,
 } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
+import AddressesTab from '../components/dashboard/AddressesTab';
+import OrdersTab from '../components/dashboard/OrdersTab';
+import NotificationsTab from '../components/dashboard/NotificationsTab';
 import { useAuth } from '../context/AuthContext';
 
 function parseCommaList(raw) {
@@ -29,9 +36,11 @@ function formatListDisplay(list) {
 export default function Dashboard({
   savedOutfits = [],
   favorites = [],
+  initialTab = 'saved-looks',
   onSelectProduct,
   onRemoveSavedOutfit,
   onRemoveFavorite,
+  onMoveFavoriteToCart,
   setActivePage,
   onOpenAuth,
   showToast,
@@ -49,7 +58,10 @@ export default function Dashboard({
     refreshProfile,
   } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('saved-looks');
+  const [activeTab, setActiveTab] = useState(initialTab || 'saved-looks');
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
@@ -520,7 +532,7 @@ export default function Dashboard({
         )}
 
         {/* Dashboard Navigation Tabs */}
-        <div className="flex border-b border-[#D8D6D1] text-xs uppercase tracking-widest font-semibold gap-8">
+        <div className="flex flex-wrap border-b border-[#D8D6D1] text-xs uppercase tracking-widest font-semibold gap-x-8 gap-y-2">
           <button
             onClick={() => setActiveTab('saved-looks')}
             className={`pb-4 transition-colors flex items-center gap-2 ${
@@ -542,8 +554,46 @@ export default function Dashboard({
             }`}
           >
             <Heart className="w-4 h-4" />
-            <span>FAVORITE PRODUCTS ({favorites.length})</span>
+            <span>WISHLIST ({favorites.length})</span>
           </button>
+
+          {isAuthenticated && (
+            <>
+              <button
+                onClick={() => setActiveTab('orders')}
+                className={`pb-4 transition-colors flex items-center gap-2 ${
+                  activeTab === 'orders'
+                    ? 'border-b-2 border-[#000000] text-[#000000]'
+                    : 'text-[#777777]'
+                }`}
+              >
+                <Package className="w-4 h-4" />
+                <span>ORDERS</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('addresses')}
+                className={`pb-4 transition-colors flex items-center gap-2 ${
+                  activeTab === 'addresses'
+                    ? 'border-b-2 border-[#000000] text-[#000000]'
+                    : 'text-[#777777]'
+                }`}
+              >
+                <MapPin className="w-4 h-4" />
+                <span>ADDRESSES</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('notifications')}
+                className={`pb-4 transition-colors flex items-center gap-2 ${
+                  activeTab === 'notifications'
+                    ? 'border-b-2 border-[#000000] text-[#000000]'
+                    : 'text-[#777777]'
+                }`}
+              >
+                <Bell className="w-4 h-4" />
+                <span>NOTIFICATIONS</span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* TAB 1: SAVED LOOKS */}
@@ -659,18 +709,32 @@ export default function Dashboard({
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 {favorites.map((product) => (
-                  <ProductCard
-                    key={product.id || product.product_id}
-                    product={product}
-                    onSelect={onSelectProduct}
-                    onFavorite={() => onRemoveFavorite(product.id || product.product_id)}
-                    isFavorite={true}
-                  />
+                  <div key={product.wishlist_id || product.id || product.product_id} className="space-y-2">
+                    <ProductCard
+                      product={product}
+                      onSelect={onSelectProduct}
+                      onFavorite={() => onRemoveFavorite(product.id || product.product_id, product.wishlist_id)}
+                      isFavorite={true}
+                    />
+                    {onMoveFavoriteToCart && (
+                      <button
+                        onClick={() => onMoveFavoriteToCart(product)}
+                        className="w-full py-2.5 bg-[#000000] text-[#EFEDE8] text-[10px] uppercase tracking-widest font-bold hover:bg-[#333333] inline-flex items-center justify-center gap-1.5"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>Move to Bag</span>
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
             )}
           </div>
         )}
+
+        {isAuthenticated && activeTab === 'orders' && <OrdersTab showToast={showToast} />}
+        {isAuthenticated && activeTab === 'addresses' && <AddressesTab showToast={showToast} />}
+        {isAuthenticated && activeTab === 'notifications' && <NotificationsTab />}
       </div>
     </div>
   );

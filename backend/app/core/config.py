@@ -105,6 +105,27 @@ class Settings(BaseModel):
     cloudinary_api_key: Optional[str] = None
     cloudinary_api_secret: Optional[str] = None
 
+    # Razorpay Payments (TEST MODE first; never expose secret to frontend)
+    razorpay_key_id: Optional[str] = None
+    razorpay_key_secret: Optional[str] = None
+    razorpay_webhook_secret: Optional[str] = None
+    razorpay_mode: str = "test"
+
+    # Optional SMTP Notifications (leave unset if email provider not configured)
+    smtp_host: Optional[str] = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_user: Optional[str] = None
+    smtp_password: Optional[str] = None
+    email_from: Optional[str] = None
+
+    @property
+    def is_razorpay_configured(self) -> bool:
+        return bool(self.razorpay_key_id and self.razorpay_key_secret)
+
+    @property
+    def is_smtp_configured(self) -> bool:
+        return bool(self.smtp_host and self.email_from)
+
     @property
     def is_gemini_configured(self) -> bool:
         return bool(self.gemini_api_key)
@@ -164,4 +185,13 @@ def get_settings() -> Settings:
         cloudinary_cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME") or None,
         cloudinary_api_key=os.getenv("CLOUDINARY_API_KEY") or None,
         cloudinary_api_secret=os.getenv("CLOUDINARY_API_SECRET") or None,
+        razorpay_key_id=_clean_secret(os.getenv("RAZORPAY_KEY_ID")),
+        razorpay_key_secret=_clean_secret(os.getenv("RAZORPAY_KEY_SECRET")),
+        razorpay_webhook_secret=_clean_secret(os.getenv("RAZORPAY_WEBHOOK_SECRET")),
+        razorpay_mode=(os.getenv("RAZORPAY_MODE", "test").strip().lower() or "test"),
+        smtp_host=_clean_secret(os.getenv("SMTP_HOST")),
+        smtp_port=_parse_int("SMTP_PORT", 587, minimum=1),
+        smtp_user=_clean_secret(os.getenv("SMTP_USER")),
+        smtp_password=_clean_secret(os.getenv("SMTP_PASSWORD")),
+        email_from=_clean_secret(os.getenv("EMAIL_FROM")),
     )

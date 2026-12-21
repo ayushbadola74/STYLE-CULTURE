@@ -1,6 +1,15 @@
 """Export all SQLAlchemy ORM models so Base.metadata registers every table."""
 
 from app.models.catalog import Category, Inventory, Product, ProductImage
+from app.models.commerce import (
+    Address,
+    Cart,
+    CartItem,
+    Notification,
+    OrderStatusHistory,
+    Payment,
+    WishlistItem,
+)
 from app.models.marketplace import (
     Brand,
     Collection,
@@ -25,4 +34,11 @@ __all__ = [
     "DeliveryHub",
     "Order",
     "OrderItem",
+    "Cart",
+    "CartItem",
+    "WishlistItem",
+    "Address",
+    "Payment",
+    "OrderStatusHistory",
+    "Notification",
 ]

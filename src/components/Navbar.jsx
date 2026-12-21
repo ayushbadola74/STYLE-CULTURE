@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Menu, Search, Heart, User, Sparkles } from 'lucide-react';
+import { Menu, Search, Heart, ShoppingBag, User, Sparkles } from 'lucide-react';
 import FullscreenMenu from './FullscreenMenu';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 
 export default function Navbar({ activePage, setActivePage, favoritesCount = 0, onOpenAuth }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { isAuthenticated, authUser, profile } = useAuth();
+  const { cart, setCartOpen } = useCart();
   const isDarkHero = activePage === 'home';
 
   const accountLabel = isAuthenticated
@@ -100,12 +102,26 @@ export default function Navbar({ activePage, setActivePage, favoritesCount = 0, 
               <button 
                 onClick={() => setActivePage('dashboard')}
                 className="p-1 hover:opacity-70 transition-opacity flex items-center gap-1.5 relative"
-                title="Favorites"
+                title="Wishlist"
               >
                 <Heart className="w-4 h-4 stroke-[1.5]" />
                 {favoritesCount > 0 && (
                   <span className={`absolute -top-1.5 -right-1.5 ${isDarkHero ? 'bg-[#EFEDE8] text-[#000000]' : 'bg-[#000000] text-[#EFEDE8]'} text-[9px] w-4 h-4 rounded-full flex items-center justify-center font-bold`}>
                     {favoritesCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                onClick={() => setCartOpen(true)}
+                className="p-1 hover:opacity-70 transition-opacity flex items-center gap-1.5 relative"
+                title="Shopping Bag"
+                aria-label="Open Shopping Bag"
+              >
+                <ShoppingBag className="w-4 h-4 stroke-[1.5]" />
+                {(cart?.item_count || 0) > 0 && (
+                  <span className={`absolute -top-1.5 -right-1.5 ${isDarkHero ? 'bg-[#EFEDE8] text-[#000000]' : 'bg-[#000000] text-[#EFEDE8]'} text-[9px] w-4 h-4 rounded-full flex items-center justify-center font-bold`}>
+                    {cart.item_count}
                   </span>
                 )}
               </button>
