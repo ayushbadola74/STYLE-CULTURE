@@ -118,6 +118,7 @@ class ProductImageResponse(ProductImageBase):
 
 class InventoryBase(BaseModel):
     hub_id: Optional[int] = None
+    variant_id: Optional[int] = None
     size: str = Field(default="ONE SIZE", min_length=1, max_length=20)
     quantity_available: int = Field(default=0, ge=0)
     quantity_reserved: int = Field(default=0, ge=0)
@@ -129,6 +130,7 @@ class InventoryCreate(InventoryBase):
 
 
 class InventoryUpdate(BaseModel):
+    variant_id: Optional[int] = Field(default=None, gt=0)
     quantity_available: Optional[int] = Field(default=None, ge=0)
     quantity_reserved: Optional[int] = Field(default=None, ge=0)
     reorder_threshold: Optional[int] = Field(default=None, ge=0)
@@ -148,7 +150,9 @@ class ProductBase(BaseModel):
     external_id: Optional[str] = Field(default=None, max_length=64)
     name: str = Field(min_length=1, max_length=200)
     brand: str = Field(min_length=1, max_length=120)
+    brand_id: Optional[int] = Field(default=None, gt=0)
     description: Optional[str] = None
+    specifications: Optional[dict] = None
     category_id: int = Field(gt=0)
     price: Decimal = Field(ge=0)
     currency: str = Field(default="INR", min_length=3, max_length=3)
@@ -161,6 +165,11 @@ class ProductBase(BaseModel):
     rating: Optional[Decimal] = Field(default=None, ge=0, le=5)
     why_suits: Optional[str] = None
     affiliate_url: Optional[str] = Field(default=None, max_length=500)
+    is_trending: bool = False
+    is_best_seller: bool = False
+    is_featured: bool = False
+    popularity_score: int = Field(default=0, ge=0)
+    is_demo: bool = False
     is_active: bool = True
 
     _check_affiliate = field_validator("affiliate_url")(_validate_http_url)
@@ -181,7 +190,9 @@ class ProductUpdate(BaseModel):
     external_id: Optional[str] = Field(default=None, max_length=64)
     name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     brand: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    brand_id: Optional[int] = Field(default=None, gt=0)
     description: Optional[str] = None
+    specifications: Optional[dict] = None
     category_id: Optional[int] = Field(default=None, gt=0)
     price: Optional[Decimal] = Field(default=None, ge=0)
     currency: Optional[str] = Field(default=None, min_length=3, max_length=3)
@@ -194,11 +205,29 @@ class ProductUpdate(BaseModel):
     rating: Optional[Decimal] = Field(default=None, ge=0, le=5)
     why_suits: Optional[str] = None
     affiliate_url: Optional[str] = Field(default=None, max_length=500)
+    is_trending: Optional[bool] = None
+    is_best_seller: Optional[bool] = None
+    is_featured: Optional[bool] = None
+    popularity_score: Optional[int] = Field(default=None, ge=0)
+    is_demo: Optional[bool] = None
     is_active: Optional[bool] = None
 
     _check_affiliate = field_validator("affiliate_url")(_validate_http_url)
     _clean_occasions = field_validator("occasions")(_clean_string_list)
     _clean_sizes = field_validator("sizes")(_clean_string_list)
+
+
+class ProductVariantSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    sku: str
+    size: Optional[str] = None
+    color: Optional[str] = None
+    price: Decimal
+    discount_percentage: Decimal
+    stock_quantity: int
+    is_active: bool
 
 
 class ProductResponse(ProductBase):
@@ -207,6 +236,7 @@ class ProductResponse(ProductBase):
     id: int
     category: Optional[CategoryResponse] = None
     images: List[ProductImageResponse] = Field(default_factory=list)
+    variants: List[ProductVariantSummary] = Field(default_factory=list)
     inventory_items: List[InventoryResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime

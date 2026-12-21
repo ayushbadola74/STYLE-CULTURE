@@ -103,9 +103,28 @@ def validate_uploaded_image(
     return image_bytes, mime
 
 
-def _build_prompt(preferences: Dict[str, Any], has_image: bool) -> str:
+def _build_prompt(
+    preferences: Dict[str, Any],
+    has_image: bool,
+    catalog_context: Optional[list] = None,
+) -> str:
     colors = preferences.get("preferred_colors")
     colors_str = ", ".join(colors) if isinstance(colors, list) and colors else "Not specified"
+
+    catalog_block = ""
+    if catalog_context:
+        rows = [
+            f"  - id={p['id']} | {p['category']} | {p['name']} by {p['brand']} | ₹{p['price']:.0f} | color={p.get('color') or 'N/A'} | style={p.get('style') or 'N/A'}"
+            for p in catalog_context[:40]
+        ]
+        catalog_block = (
+            "\nAvailable real catalog products (select ONLY from these exact integer IDs for recommended_product_ids; combined price MUST stay <= budget):\n"
+            + "\n".join(rows)
+            + "\n"
+        )
+        id_rule = "1. Select real product IDs ONLY from the list above for recommended_product_ids (do not invent IDs, SKUs, prices, or URLs). Keep their combined price <= maximum budget."
+    else:
+        id_rule = "1. No live catalog list is available. Set recommended_product_ids to [] and do NOT invent product IDs, SKUs, store links, or prices."
 
     lines = [
         "Act as STYLE CULTURE's senior fashion stylist.",
@@ -123,9 +142,9 @@ def _build_prompt(preferences: Dict[str, Any], has_image: bool) -> str:
         f"- Preferred Colors: {colors_str}",
         f"- Additional Notes: {preferences.get('notes') or 'None'}",
         f"- Reference Photo Attached: {'Yes' if has_image else 'No'}",
-        "",
+        catalog_block,
         "Strict rules:",
-        "1. Do NOT invent marketplace product IDs, SKUs, store links, brand stock claims, or URLs.",
+        id_rule,
         "2. Keep estimated_budget strictly less than or equal to the user's maximum budget in INR.",
         "3. Recommend practical clothing categories (e.g., Top/Shirt, Bottom/Trousers, Footwear, Accessories).",
         (
@@ -164,6 +183,18 @@ def _classify_gemini_exception(exc: Exception) -> GeminiStylistError:
         or "permission_denied" in err_text
     ):
         return GeminiAuthError()
+    if status_code == 404 or "not_found" in err_text or "no longer available" in err_text:
+        return GeminiStylistError(
+            "Configured Gemini model is unavailable or deprecated. Update GEMINI_MODEL on the server.",
+            status_code=502,
+            error_code="AI_MODEL_UNAVAILABLE",
+        )
+    if status_code == 400:
+        return GeminiStylistError(
+            "AI Stylist request was rejected by Gemini. Verify backend model and API configuration.",
+            status_code=502,
+            error_code="AI_BAD_REQUEST",
+        )
     return GeminiStylistError(
         "AI Stylist service is currently unavailable. Please try again shortly.",
         status_code=502,
@@ -175,6 +206,7 @@ def generate_style_recommendation_with_gemini(
     preferences: Dict[str, Any],
     image_bytes: Optional[bytes] = None,
     image_mime_type: Optional[str] = None,
+    catalog_context: Optional[list] = None,
 ) -> Tuple[GeminiOutfitSchema, str, bool]:
     """
     Generate a validated, structured outfit recommendation using the official `google-genai` SDK.
@@ -198,7 +230,7 @@ def generate_style_recommendation_with_gemini(
     model_name = settings.gemini_model
     timeout_ms = int(settings.gemini_timeout_seconds * 1000)
 
-    prompt = _build_prompt(preferences, has_image=has_image)
+    prompt = _build_prompt(preferences, has_image=has_image, catalog_context=catalog_context)
     contents: Any
     if has_image and image_bytes and image_mime_type:
         contents = [
@@ -231,8 +263,14 @@ def generate_style_recommendation_with_gemini(
     except GeminiStylistError:
         raise
     except Exception as exc:
+        status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        api_status = getattr(exc, "status", None)
         logger.warning(
-            "Gemini request failed (model=%s, error_type=%s)", model_name, exc.__class__.__name__
+            "Gemini request failed (model=%s, error_type=%s, http_status=%s, api_status=%s)",
+            model_name,
+            exc.__class__.__name__,
+            status_code,
+            api_status,
         )
         raise _classify_gemini_exception(exc) from exc
 

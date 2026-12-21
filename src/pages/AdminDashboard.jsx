@@ -13,8 +13,19 @@ import {
   AlertCircle,
   Package,
   FolderTree,
+  Layers,
+  Tag,
+  Sliders,
+  LayoutGrid,
+  Upload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import BrandsTab from '../components/admin/BrandsTab';
+import CollectionsTab from '../components/admin/CollectionsTab';
+import VariantsTab from '../components/admin/VariantsTab';
+import HomepageTab from '../components/admin/HomepageTab';
+import BulkImportTab from '../components/admin/BulkImportTab';
+import { listAdminBrands } from '../services/adminMarketplaceApi';
 import {
   listAdminProducts,
   createAdminProduct,
@@ -36,6 +47,7 @@ const EMPTY_PRODUCT_FORM = {
   external_id: '',
   name: '',
   brand: '',
+  brand_id: '',
   category_id: '',
   price: '',
   discount_percentage: '0',
@@ -46,9 +58,15 @@ const EMPTY_PRODUCT_FORM = {
   sizes: '',
   rating: '',
   description: '',
+  specifications: '',
   why_suits: '',
   affiliate_url: '',
   primary_image_url: '',
+  is_trending: false,
+  is_best_seller: false,
+  is_featured: false,
+  popularity_score: '0',
+  is_demo: false,
   is_active: true,
 };
 
@@ -81,10 +99,11 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
 
   const [activeTab, setActiveTab] = useState('products');
 
-  // Categories
+  // Categories & Brands
   const [categories, setCategories] = useState([]);
   const [catLoading, setCatLoading] = useState(false);
   const [catError, setCatError] = useState('');
+  const [brands, setBrands] = useState([]);
 
   // Products
   const [products, setProducts] = useState([]);
@@ -171,6 +190,9 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
   useEffect(() => {
     if (isAdmin) {
       loadCategories();
+      listAdminBrands()
+        .then((data) => setBrands(Array.isArray(data) ? data : []))
+        .catch(() => setBrands([]));
     }
   }, [isAdmin, loadCategories]);
 
@@ -201,6 +223,7 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
       external_id: product.external_id || '',
       name: product.name || '',
       brand: product.brand || '',
+      brand_id: product.brand_id ? String(product.brand_id) : '',
       category_id: product.category_id ? String(product.category_id) : '',
       price: product.price ?? '',
       discount_percentage: product.discount_percentage ?? '0',
@@ -211,9 +234,18 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
       sizes: Array.isArray(product.sizes) ? product.sizes.join(', ') : '',
       rating: product.rating ?? '',
       description: product.description || '',
+      specifications:
+        product.specifications && typeof product.specifications === 'object'
+          ? JSON.stringify(product.specifications, null, 2)
+          : '',
       why_suits: product.why_suits || '',
       affiliate_url: product.affiliate_url || '',
       primary_image_url: '',
+      is_trending: Boolean(product.is_trending),
+      is_best_seller: Boolean(product.is_best_seller),
+      is_featured: Boolean(product.is_featured),
+      popularity_score: String(product.popularity_score ?? 0),
+      is_demo: Boolean(product.is_demo),
       is_active: Boolean(product.is_active),
     });
     setProductFormError('');
@@ -246,11 +278,27 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
       return;
     }
 
+    let parsedSpecs = null;
+    if (productForm.specifications && productForm.specifications.trim()) {
+      try {
+        const raw = JSON.parse(productForm.specifications.trim());
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          setProductFormError('Specifications must be a valid JSON object (e.g. {"Fabric":"Cotton"}).');
+          return;
+        }
+        parsedSpecs = raw;
+      } catch {
+        setProductFormError('Specifications must be valid JSON.');
+        return;
+      }
+    }
+
     const payload = {
       sku: productForm.sku.trim(),
       external_id: productForm.external_id.trim() || null,
       name: productForm.name.trim(),
       brand: productForm.brand.trim(),
+      brand_id: productForm.brand_id ? Number(productForm.brand_id) : null,
       category_id: Number(productForm.category_id),
       price: priceNum,
       discount_percentage: discountNum,
@@ -261,8 +309,14 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
       sizes: parseCsv(productForm.sizes),
       rating: productForm.rating !== '' ? Number(productForm.rating) : null,
       description: productForm.description.trim() || null,
+      specifications: parsedSpecs,
       why_suits: productForm.why_suits.trim() || null,
       affiliate_url: productForm.affiliate_url.trim() || null,
+      is_trending: Boolean(productForm.is_trending),
+      is_best_seller: Boolean(productForm.is_best_seller),
+      is_featured: Boolean(productForm.is_featured),
+      popularity_score: Math.max(0, parseInt(productForm.popularity_score, 10) || 0),
+      is_demo: Boolean(productForm.is_demo),
       is_active: Boolean(productForm.is_active),
     };
 
@@ -528,17 +582,19 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
             </p>
           </div>
 
-          <button
-            onClick={activeTab === 'products' ? openAddProduct : openAddCategory}
-            className="bg-[#EFEDE8] text-[#000000] px-7 py-3.5 text-xs uppercase tracking-[0.2em] font-bold hover:bg-[#ffffff] inline-flex items-center gap-2 whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{activeTab === 'products' ? 'ADD PRODUCT' : 'ADD CATEGORY'}</span>
-          </button>
+          {(activeTab === 'products' || activeTab === 'categories') && (
+            <button
+              onClick={activeTab === 'products' ? openAddProduct : openAddCategory}
+              className="bg-[#EFEDE8] text-[#000000] px-7 py-3.5 text-xs uppercase tracking-[0.2em] font-bold hover:bg-[#ffffff] inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{activeTab === 'products' ? 'ADD PRODUCT' : 'ADD CATEGORY'}</span>
+            </button>
+          )}
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-[#D8D6D1] text-xs uppercase tracking-widest font-semibold gap-8">
+        <div className="flex flex-wrap border-b border-[#D8D6D1] text-xs uppercase tracking-widest font-semibold gap-x-6 gap-y-2">
           <button
             onClick={() => setActiveTab('products')}
             className={`pb-4 flex items-center gap-2 ${
@@ -556,6 +612,51 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
           >
             <FolderTree className="w-4 h-4" />
             <span>CATEGORIES ({categories.length})</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('collections')}
+            className={`pb-4 flex items-center gap-2 ${
+              activeTab === 'collections' ? 'border-b-2 border-[#000000] text-[#000000]' : 'text-[#777777]'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            <span>COLLECTIONS</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('brands')}
+            className={`pb-4 flex items-center gap-2 ${
+              activeTab === 'brands' ? 'border-b-2 border-[#000000] text-[#000000]' : 'text-[#777777]'
+            }`}
+          >
+            <Tag className="w-4 h-4" />
+            <span>BRANDS</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('variants')}
+            className={`pb-4 flex items-center gap-2 ${
+              activeTab === 'variants' ? 'border-b-2 border-[#000000] text-[#000000]' : 'text-[#777777]'
+            }`}
+          >
+            <Sliders className="w-4 h-4" />
+            <span>VARIANTS</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('homepage')}
+            className={`pb-4 flex items-center gap-2 ${
+              activeTab === 'homepage' ? 'border-b-2 border-[#000000] text-[#000000]' : 'text-[#777777]'
+            }`}
+          >
+            <LayoutGrid className="w-4 h-4" />
+            <span>HOMEPAGE</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('import')}
+            className={`pb-4 flex items-center gap-2 ${
+              activeTab === 'import' ? 'border-b-2 border-[#000000] text-[#000000]' : 'text-[#777777]'
+            }`}
+          >
+            <Upload className="w-4 h-4" />
+            <span>BULK IMPORT</span>
           </button>
         </div>
 
@@ -831,6 +932,22 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
             )}
           </div>
         )}
+
+        {activeTab === 'collections' && <CollectionsTab showToast={showToast} />}
+        {activeTab === 'brands' && (
+          <BrandsTab showToast={showToast} onBrandsChanged={setBrands} />
+        )}
+        {activeTab === 'variants' && <VariantsTab showToast={showToast} />}
+        {activeTab === 'homepage' && <HomepageTab showToast={showToast} />}
+        {activeTab === 'import' && (
+          <BulkImportTab
+            showToast={showToast}
+            onImportComplete={() => {
+              loadProducts();
+              loadCategories();
+            }}
+          />
+        )}
       </div>
 
       {/* PRODUCT CREATE/EDIT MODAL */}
@@ -994,16 +1111,87 @@ export default function AdminDashboard({ onOpenAuth, showToast }) {
                   onChange={(e) => setProductForm((p) => ({ ...p, description: e.target.value }))}
                   className="px-3 py-2.5 bg-[#EFEDE8] border border-[#D8D6D1] text-xs sm:col-span-2"
                 />
+                <select
+                  value={productForm.brand_id}
+                  onChange={(e) => setProductForm((p) => ({ ...p, brand_id: e.target.value }))}
+                  className="px-3 py-2.5 bg-[#EFEDE8] border border-[#D8D6D1] text-xs"
+                >
+                  <option value="">Linked Brand Record (optional)</option>
+                  {brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Popularity Score"
+                  value={productForm.popularity_score}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, popularity_score: e.target.value }))
+                  }
+                  className="px-3 py-2.5 bg-[#EFEDE8] border border-[#D8D6D1] text-xs"
+                />
+                <textarea
+                  rows={2}
+                  placeholder='Specifications JSON (optional, e.g. {"Fabric":"100% Cotton","Fit":"Relaxed"})'
+                  value={productForm.specifications}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, specifications: e.target.value }))
+                  }
+                  className="px-3 py-2.5 bg-[#EFEDE8] border border-[#D8D6D1] text-xs font-mono sm:col-span-2"
+                />
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-[#333333]">
-                <input
-                  type="checkbox"
-                  checked={productForm.is_active}
-                  onChange={(e) => setProductForm((p) => ({ ...p, is_active: e.target.checked }))}
-                />
-                <span>Active (visible in public catalog)</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-5 text-xs text-[#333333]">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={productForm.is_active}
+                    onChange={(e) => setProductForm((p) => ({ ...p, is_active: e.target.checked }))}
+                  />
+                  <span>Active</span>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={productForm.is_featured}
+                    onChange={(e) =>
+                      setProductForm((p) => ({ ...p, is_featured: e.target.checked }))
+                    }
+                  />
+                  <span>Featured</span>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={productForm.is_trending}
+                    onChange={(e) =>
+                      setProductForm((p) => ({ ...p, is_trending: e.target.checked }))
+                    }
+                  />
+                  <span>Trending</span>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={productForm.is_best_seller}
+                    onChange={(e) =>
+                      setProductForm((p) => ({ ...p, is_best_seller: e.target.checked }))
+                    }
+                  />
+                  <span>Best Seller</span>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={productForm.is_demo}
+                    onChange={(e) => setProductForm((p) => ({ ...p, is_demo: e.target.checked }))}
+                  />
+                  <span>Demo Data</span>
+                </label>
+              </div>
 
               <div className="flex justify-end gap-3 pt-2">
                 <button

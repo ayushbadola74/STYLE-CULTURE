@@ -54,6 +54,7 @@ class GeminiOutfitSchema(BaseModel):
     recommended_top_style: Optional[str] = Field(default=None, max_length=120)
     recommended_bottom_style: Optional[str] = Field(default=None, max_length=120)
     recommended_footwear_style: Optional[str] = Field(default=None, max_length=120)
+    recommended_product_ids: List[int] = Field(default_factory=list, max_length=8)
     image_analysis_notes: Optional[str] = Field(default=None, max_length=600)
 
 
@@ -72,6 +73,7 @@ class MatchedCatalogProduct(BaseModel):
     style: Optional[str] = None
     rating: Optional[float] = None
     affiliate_url: Optional[str] = None
+    is_demo: bool = False
 
 
 class StyleRecommendationResponse(BaseModel):

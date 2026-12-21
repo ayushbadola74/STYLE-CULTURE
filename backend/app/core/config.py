@@ -63,6 +63,16 @@ def _clean_url(raw: Optional[str]) -> Optional[str]:
     return raw.strip().rstrip("/")
 
 
+def _clean_secret(raw: Optional[str]) -> Optional[str]:
+    """Strip accidental surrounding whitespace or quotes from env-injected secrets."""
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in {"'", '"'}:
+        cleaned = cleaned[1:-1].strip()
+    return cleaned or None
+
+
 class Settings(BaseModel):
     app_name: str = "STYLE CULTURE API"
     app_version: str = "1.0.0"
@@ -88,7 +98,7 @@ class Settings(BaseModel):
 
     # External services (configured via env; secrets never hardcoded)
     gemini_api_key: Optional[str] = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_seconds: int = Field(default=30, ge=5, le=120)
     gemini_max_image_bytes: int = Field(default=5 * 1024 * 1024, ge=102400, le=10 * 1024 * 1024)
     cloudinary_cloud_name: Optional[str] = None
@@ -145,8 +155,8 @@ def get_settings() -> Settings:
         supabase_url=_clean_url(os.getenv("SUPABASE_URL")),
         supabase_anon_key=os.getenv("SUPABASE_ANON_KEY") or None,
         supabase_jwt_secret=os.getenv("SUPABASE_JWT_SECRET") or None,
-        gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
+        gemini_api_key=_clean_secret(os.getenv("GEMINI_API_KEY")),
+        gemini_model=_clean_secret(os.getenv("GEMINI_MODEL")) or "gemini-3.5-flash-lite",
         gemini_timeout_seconds=_parse_int("GEMINI_TIMEOUT_SECONDS", 30, minimum=5),
         gemini_max_image_bytes=_parse_int(
             "GEMINI_MAX_IMAGE_BYTES", 5 * 1024 * 1024, minimum=102400

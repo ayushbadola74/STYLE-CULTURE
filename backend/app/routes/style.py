@@ -56,6 +56,7 @@ def _serialize_product_for_optimizer(product: Product) -> Dict[str, Any]:
         "image": primary_image,
         "rating": float(product.rating) if product.rating is not None else None,
         "affiliate_url": product.affiliate_url,
+        "is_demo": bool(getattr(product, "is_demo", False)),
     }
 
 
@@ -168,27 +169,32 @@ def _enrich_with_authenticated_profile(
         db.close()
 
 
-def _match_catalog_products(
+def _load_eligible_catalog(
     preferences: Dict[str, Any],
-) -> Tuple[str, List[MatchedCatalogProduct], Optional[float], Optional[float]]:
-    """
-    Match Gemini outfit recommendation strictly against real PostgreSQL catalog rows.
-    Never fabricates products when PostgreSQL is unconfigured, unavailable, or empty.
-    """
+) -> Tuple[str, List[Dict[str, Any]]]:
+    """Load real active in-stock PostgreSQL products to ground Gemini recommendations."""
     settings = get_settings()
     if not settings.is_database_configured:
-        return "database_unavailable", [], None, None
+        return "database_unavailable", []
 
     session_factory = get_session_factory()
     if session_factory is None:
-        return "database_unavailable", [], None, None
+        return "database_unavailable", []
 
     db: Session = session_factory()
     try:
         stmt = (
             select(Product)
-            .options(joinedload(Product.category), joinedload(Product.images))
-            .where(Product.is_active.is_(True))
+            .options(
+                joinedload(Product.category),
+                joinedload(Product.images),
+                joinedload(Product.variants),
+                joinedload(Product.inventory_items),
+            )
+            .where(
+                Product.is_active.is_(True),
+                Product.price <= float(preferences["budget"]),
+            )
         )
         gender = preferences.get("gender")
         if gender and str(gender).strip().lower() in {"men", "women"}:
@@ -197,28 +203,71 @@ def _match_catalog_products(
             )
 
         db_products = list(db.scalars(stmt).unique().all())
-        if not db_products:
-            return "no_match", [], None, None
-
-        serialized = [_serialize_product_for_optimizer(p) for p in db_products]
-        outfit = optimize_outfit_budget(
-            serialized,
-            float(preferences["budget"]),
-            str(preferences["style"]),
-            str(preferences["occasion"]),
-        )
-        if not outfit or not outfit.get("products"):
-            return "no_match", [], None, None
-
-        matched = [MatchedCatalogProduct.model_validate(item) for item in outfit["products"]]
-        total = float(outfit["total"])
-        saving = float(preferences["budget"]) - total
-        return "matched", matched, total, saving
+        eligible: List[Dict[str, Any]] = []
+        for p in db_products:
+            # Exclude confirmed out-of-stock products when variant or inventory rows exist
+            active_variants = [v for v in (p.variants or []) if v.is_active]
+            if active_variants:
+                if sum(int(v.stock_quantity) for v in active_variants) <= 0:
+                    continue
+            elif p.inventory_items and sum(int(i.quantity_available) for i in p.inventory_items) <= 0:
+                continue
+            eligible.append(_serialize_product_for_optimizer(p))
+        return ("available" if eligible else "no_match"), eligible
     except SQLAlchemyError:
-        logger.warning("Catalog matching skipped due to database error.")
-        return "database_unavailable", [], None, None
+        logger.warning("Catalog lookup skipped due to database error.")
+        return "database_unavailable", []
     finally:
         db.close()
+
+
+def _resolve_grounded_products(
+    db_state: str,
+    eligible_products: List[Dict[str, Any]],
+    recommended_ids: List[int],
+    preferences: Dict[str, Any],
+) -> Tuple[str, List[MatchedCatalogProduct], Optional[float], Optional[float]]:
+    """
+    Strictly validate Gemini-selected product IDs against real PostgreSQL rows.
+    Drops any unknown/hallucinated/duplicate ID and enforces total <= budget.
+    """
+    if db_state == "database_unavailable":
+        return "database_unavailable", [], None, None
+    if not eligible_products:
+        return "no_match", [], None, None
+
+    budget = float(preferences["budget"])
+    by_id = {int(p["id"]): p for p in eligible_products}
+
+    chosen: List[Dict[str, Any]] = []
+    seen: set[int] = set()
+    running_total = 0.0
+    for pid in recommended_ids or []:
+        if pid in seen or pid not in by_id:
+            continue
+        item = by_id[pid]
+        if running_total + float(item["price"]) <= budget:
+            chosen.append(item)
+            seen.add(pid)
+            running_total += float(item["price"])
+
+    if chosen:
+        matched = [MatchedCatalogProduct.model_validate(item) for item in chosen]
+        return "matched", matched, round(running_total, 2), round(budget - running_total, 2)
+
+    # Deterministic real-DB fallback when Gemini returned no valid DB IDs
+    outfit = optimize_outfit_budget(
+        eligible_products,
+        budget,
+        str(preferences["style"]),
+        str(preferences["occasion"]),
+    )
+    if not outfit or not outfit.get("products"):
+        return "no_match", [], None, None
+
+    matched = [MatchedCatalogProduct.model_validate(item) for item in outfit["products"]]
+    total = float(outfit["total"])
+    return "matched", matched, round(total, 2), round(budget - total, 2)
 
 
 @router.post("/recommend", response_model=StyleRecommendationResponse)
@@ -234,16 +283,21 @@ async def recommend_style(
     prefs_model, image_bytes, image_mime = await _parse_request_and_photo(request)
     preferences = _enrich_with_authenticated_profile(prefs_model.model_dump(), auth_user)
 
+    db_state, eligible_products = _load_eligible_catalog(preferences)
+
     try:
         gemini_result, model_name, image_analyzed = generate_style_recommendation_with_gemini(
             preferences=preferences,
             image_bytes=image_bytes,
             image_mime_type=image_mime,
+            catalog_context=eligible_products if db_state == "available" else None,
         )
     except GeminiStylistError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
-    catalog_status, matched_products, total, saving = _match_catalog_products(preferences)
+    catalog_status, matched_products, total, saving = _resolve_grounded_products(
+        db_state, eligible_products, gemini_result.recommended_product_ids, preferences
+    )
 
     return StyleRecommendationResponse(
         outfit_id=f"outfit_{uuid.uuid4().hex[:8]}",

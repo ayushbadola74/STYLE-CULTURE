@@ -45,6 +45,7 @@ def _get_product_or_404(db: Session, product_id: int) -> Product:
         .options(
             joinedload(Product.category),
             joinedload(Product.images),
+            joinedload(Product.variants),
             joinedload(Product.inventory_items),
         )
         .where(Product.id == product_id)
@@ -176,6 +177,7 @@ def admin_list_products(
         .options(
             joinedload(Product.category),
             joinedload(Product.images),
+            joinedload(Product.variants),
             joinedload(Product.inventory_items),
         )
         .where(*filters)

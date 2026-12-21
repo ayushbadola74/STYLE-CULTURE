@@ -13,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
 from app.db.session import dispose_engine
-from app.routes import admin, auth, budget, catalog, health, style, users
+from app.routes import admin, admin_marketplace, auth, budget, catalog, health, marketplace, style, users
 
 logger = logging.getLogger(__name__)
 
@@ -67,9 +67,11 @@ def create_app() -> FastAPI:
     application.include_router(auth.router)
     application.include_router(users.router)
     application.include_router(catalog.router)
+    application.include_router(marketplace.router)
     application.include_router(budget.router)
     application.include_router(style.router)
     application.include_router(admin.router)
+    application.include_router(admin_marketplace.router)
 
     return application
 

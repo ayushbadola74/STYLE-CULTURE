@@ -8,6 +8,8 @@ STYLE CULTURE uses clean, idempotent, transactional SQL migrations for PostgreSQ
 | --- | --- | --- |
 | `001_phase2_user_profile_auth.sql` | Phase 2 | Adds `supabase_user_id`, `phone`, `date_of_birth`, `preferred_colors`, and `preferred_occasions` to `users`, plus unique index `ix_users_supabase_user_id`. Safe to run on an existing Phase 1 database without losing data. |
 | `002_phase6_user_admin_role.sql` | Phase 6 | Adds `role VARCHAR(20) NOT NULL DEFAULT 'user'`, check constraint `ck_users_role_valid` (`role IN ('user', 'admin')`), and index `ix_users_role` to `users`. Existing users default safely to `'user'`. |
+| `003_phase7_scalable_marketplace.sql` | Phase 7 | Adds `brands`, `collections`, `collection_products`, `product_variants`, and `homepage_sections`, plus additive columns (`brand_id`, `specifications`, `is_trending`, `is_best_seller`, `is_featured`, `popularity_score`, `is_demo`) and composite indexes on `products`. Flags pre-existing `SC-DEMO-*` rows with `is_demo = true`. |
+| `004_variant_inventory_and_search_indexes.sql` | Phase 7 (Pending Approval) | Adds nullable `inventory.variant_id` FK (`product_variants.id`, `ON DELETE SET NULL`), index `ix_inventory_variant_id`, enables `pg_trgm` in `extensions`, and creates GIN trigram indexes on `lower(name)`, `lower(brand)`, and `lower(sku)` on `products`. Preserves all existing inventory records. **Not yet applied to live Supabase.** |
 
 ## How to Apply (PostgreSQL)
 

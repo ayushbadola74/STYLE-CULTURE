@@ -17,7 +17,12 @@ import { useAuth } from '../context/AuthContext';
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-export default function AIStylist({ initialBudget = 5000, onSaveOutfit, showToast }) {
+export default function AIStylist({
+  initialBudget = 5000,
+  onSaveOutfit,
+  onSelectProduct,
+  showToast,
+}) {
   const { profile } = useAuth();
 
   const [step, setStep] = useState(1);
@@ -822,11 +827,13 @@ export default function AIStylist({ initialBudget = 5000, onSaveOutfit, showToas
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                   {outfitResult.products.map((item, idx) => (
-                    <div
+                    <button
+                      type="button"
                       key={item.id ?? idx}
-                      className="bg-[#EFEDE8]/50 border border-[#D8D6D1] p-4 flex flex-col justify-between space-y-3"
+                      onClick={() => onSelectProduct && onSelectProduct(item)}
+                      className="text-left bg-[#EFEDE8]/50 border border-[#D8D6D1] p-4 flex flex-col justify-between space-y-3 hover:border-[#000000] transition-colors cursor-pointer"
                     >
-                      <div className="relative aspect-[3/4] bg-[#D8D6D1] overflow-hidden flex items-center justify-center">
+                      <div className="relative aspect-[3/4] bg-[#D8D6D1] overflow-hidden flex items-center justify-center w-full">
                         {item.image ? (
                           <img
                             src={item.image}
@@ -841,8 +848,13 @@ export default function AIStylist({ initialBudget = 5000, onSaveOutfit, showToas
                         <span className="absolute top-2 left-2 bg-[#000000] text-[#EFEDE8] text-[9px] font-mono px-2 py-0.5">
                           0{idx + 1}
                         </span>
+                        {item.is_demo && (
+                          <span className="absolute top-2 right-2 bg-[#EFEDE8]/95 text-[#333333] text-[8px] uppercase tracking-wider px-1.5 py-0.5 font-semibold border border-[#D8D6D1]">
+                            DEMO
+                          </span>
+                        )}
                       </div>
-                      <div>
+                      <div className="w-full">
                         <span className="text-[9px] uppercase tracking-widest text-[#777777] block">
                           {item.category}
                         </span>
@@ -857,8 +869,13 @@ export default function AIStylist({ initialBudget = 5000, onSaveOutfit, showToas
                             ₹{Number(item.price).toLocaleString('en-IN')}
                           </span>
                         </div>
+                        {onSelectProduct && (
+                          <span className="block text-[9px] uppercase tracking-widest text-[#000000] font-semibold mt-2 underline underline-offset-4">
+                            View Product →
+                          </span>
+                        )}
                       </div>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>

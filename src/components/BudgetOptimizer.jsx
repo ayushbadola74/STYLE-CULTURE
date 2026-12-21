@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Sliders, Sparkles, ArrowRight, Check } from 'lucide-react';
-import { initialProducts } from '../data/productsData';
+import { Sliders, Sparkles, ArrowRight } from 'lucide-react';
 
 export default function BudgetOptimizer({ onGenerateLook }) {
   const [budget, setBudget] = useState(5000);
