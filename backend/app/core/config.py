@@ -1,0 +1,115 @@
+"""Environment-based application configuration for STYLE CULTURE backend."""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import List, Optional
+
+from dotenv import load_dotenv
+from pydantic import BaseModel, Field
+
+# Load backend/.env first if present, then project root .env (without overriding real env vars)
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_ROOT_DIR = _BACKEND_DIR.parent
+load_dotenv(_BACKEND_DIR / ".env", override=False)
+load_dotenv(_ROOT_DIR / ".env", override=False)
+
+
+def _parse_origins(raw: Optional[str]) -> List[str]:
+    if not raw or not raw.strip():
+        return [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:4173",
+            "http://127.0.0.1:4173",
+        ]
+    return [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+
+
+def _normalize_database_url(raw_url: Optional[str]) -> Optional[str]:
+    if not raw_url or not raw_url.strip():
+        return None
+    url = raw_url.strip()
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
+
+
+def _parse_int(name: str, default: int, minimum: int = 1) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        return default
+    return max(minimum, value)
+
+
+def _parse_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+class Settings(BaseModel):
+    app_name: str = "STYLE CULTURE API"
+    app_version: str = "1.0.0"
+    environment: str = "development"
+    debug: bool = False
+
+    # Database (PostgreSQL)
+    database_url: Optional[str] = None
+    db_pool_size: int = Field(default=5, ge=1)
+    db_max_overflow: int = Field(default=10, ge=0)
+    db_pool_timeout: int = Field(default=30, ge=1)
+    db_pool_recycle: int = Field(default=1800, ge=60)
+    db_echo: bool = False
+
+    # CORS
+    cors_origins: List[str] = Field(default_factory=list)
+    cors_allow_credentials: bool = True
+
+    # External services (configured via env; secrets never hardcoded)
+    gemini_api_key: Optional[str] = None
+    cloudinary_cloud_name: Optional[str] = None
+    cloudinary_api_key: Optional[str] = None
+    cloudinary_api_secret: Optional[str] = None
+
+    @property
+    def is_database_configured(self) -> bool:
+        return bool(self.database_url)
+
+    @property
+    def allow_credentials(self) -> bool:
+        # Never pair wildcard origin with credentials (invalid per CORS spec)
+        if "*" in self.cors_origins:
+            return False
+        return self.cors_allow_credentials
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings(
+        app_name=os.getenv("APP_NAME", "STYLE CULTURE API"),
+        app_version=os.getenv("APP_VERSION", "1.0.0"),
+        environment=os.getenv("ENVIRONMENT", "development"),
+        debug=_parse_bool("DEBUG", False),
+        database_url=_normalize_database_url(os.getenv("DATABASE_URL")),
+        db_pool_size=_parse_int("DB_POOL_SIZE", 5, minimum=1),
+        db_max_overflow=_parse_int("DB_MAX_OVERFLOW", 10, minimum=0),
+        db_pool_timeout=_parse_int("DB_POOL_TIMEOUT", 30, minimum=1),
+        db_pool_recycle=_parse_int("DB_POOL_RECYCLE", 1800, minimum=60),
+        db_echo=_parse_bool("DB_ECHO", False),
+        cors_origins=_parse_origins(os.getenv("CORS_ORIGINS")),
+        cors_allow_credentials=_parse_bool("CORS_ALLOW_CREDENTIALS", True),
+        gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
+        cloudinary_cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME") or None,
+        cloudinary_api_key=os.getenv("CLOUDINARY_API_KEY") or None,
+        cloudinary_api_secret=os.getenv("CLOUDINARY_API_SECRET") or None,
+    )
