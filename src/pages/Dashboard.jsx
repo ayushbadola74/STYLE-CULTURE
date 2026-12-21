@@ -584,9 +584,16 @@ export default function Dashboard({
 
                       <div className="flex items-center gap-4">
                         <div className="text-right">
-                          <div className="text-xs text-[#777777] uppercase">TOTAL</div>
+                          <div className="text-xs text-[#777777] uppercase">
+                            {outfit.total !== null && outfit.total !== undefined
+                              ? 'TOTAL'
+                              : 'EST. BUDGET'}
+                          </div>
                           <div className="font-serif-editorial text-2xl font-bold">
-                            ₹{outfit.total.toLocaleString('en-IN')}
+                            ₹
+                            {Number(
+                              outfit.total ?? outfit.estimated_budget ?? 0
+                            ).toLocaleString('en-IN')}
                           </div>
                         </div>
                         <button

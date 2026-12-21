@@ -88,9 +88,16 @@ class Settings(BaseModel):
 
     # External services (configured via env; secrets never hardcoded)
     gemini_api_key: Optional[str] = None
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_timeout_seconds: int = Field(default=30, ge=5, le=120)
+    gemini_max_image_bytes: int = Field(default=5 * 1024 * 1024, ge=102400, le=10 * 1024 * 1024)
     cloudinary_cloud_name: Optional[str] = None
     cloudinary_api_key: Optional[str] = None
     cloudinary_api_secret: Optional[str] = None
+
+    @property
+    def is_gemini_configured(self) -> bool:
+        return bool(self.gemini_api_key)
 
     @property
     def is_database_configured(self) -> bool:
@@ -139,6 +146,11 @@ def get_settings() -> Settings:
         supabase_anon_key=os.getenv("SUPABASE_ANON_KEY") or None,
         supabase_jwt_secret=os.getenv("SUPABASE_JWT_SECRET") or None,
         gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
+        gemini_timeout_seconds=_parse_int("GEMINI_TIMEOUT_SECONDS", 30, minimum=5),
+        gemini_max_image_bytes=_parse_int(
+            "GEMINI_MAX_IMAGE_BYTES", 5 * 1024 * 1024, minimum=102400
+        ),
         cloudinary_cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME") or None,
         cloudinary_api_key=os.getenv("CLOUDINARY_API_KEY") or None,
         cloudinary_api_secret=os.getenv("CLOUDINARY_API_SECRET") or None,

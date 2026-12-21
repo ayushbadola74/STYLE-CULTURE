@@ -1,12 +1,12 @@
-// STYLE CULTURE Central Catalog API Service Layer
-// Live marketplace/catalog endpoints are backed by the FastAPI + PostgreSQL API.
-// Authenticated requests share the same apiClient (Supabase Bearer token support).
+// STYLE CULTURE Central Catalog & AI Stylist API Service Layer
+// All live catalog and AI styling calls go strictly through the FastAPI backend.
 
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { apiRequest } from './apiClient';
 
 export const INR_CONVERSION_RATE = 85;
 
-// Preserved helper export (used by legacy AI Stylist compatibility block and re-exports)
+// Preserved helper export for backwards compatibility
 export const convertToINR = (usdPrice) => {
   if (!usdPrice) return 0;
   return Math.round((usdPrice * INR_CONVERSION_RATE) / 10) * 10;
@@ -76,8 +76,6 @@ export const getCategories = async ({ signal } = {}) => {
 };
 
 // 2. Fetch paginated, filtered, sorted products from FastAPI (GET /api/products)
-// Supports both getProducts({ category, search, maxPrice, style, gender, sort, limit, offset, signal })
-// and legacy positional getProducts(limit, offset).
 export const getProducts = async (paramsOrLimit = {}, legacyOffset = 0) => {
   const params =
     typeof paramsOrLimit === 'number'
@@ -125,7 +123,7 @@ export const getProducts = async (paramsOrLimit = {}, legacyOffset = 0) => {
 
   return {
     items,
-    products: items, // Convenience alias matching existing callers
+    products: items,
     total: Number(data?.total ?? items.length),
     limit: Number(data?.limit ?? limit),
     offset: Number(data?.offset ?? offset),
@@ -156,107 +154,55 @@ export const getProductById = async (productIdentifier, { signal } = {}) => {
   return normalizeProduct(data);
 };
 
-// ---------------------------------------------------------------------------
-// Legacy AI Stylist Compatibility Block
-// Strictly preserved so src/pages/AIStylist.jsx keeps working unchanged during Phase 3.
-// Scheduled for backend /api/style/recommend integration in Phase 4.
-// ---------------------------------------------------------------------------
-async function fetchLegacyDummyJsonCategory(category) {
-  const res = await fetch(`https://dummyjson.com/products/category/${category}?limit=20&skip=0`);
-  if (!res.ok) throw new Error('Category API request failed');
-  const data = await res.json();
-  return {
-    products: (data.products || []).map((item) => {
-      let categoryName = 'Apparel';
-      if (['mens-shirts', 'tops'].includes(item.category)) categoryName = 'Shirts';
-      else if (['mens-shoes', 'womens-shoes'].includes(item.category)) categoryName = 'Shoes';
-      else if (['mens-watches', 'womens-watches'].includes(item.category)) categoryName = 'Watches';
-      return {
-        id: item.id,
-        product_id: `dj_${item.id}`,
-        name: item.title,
-        brand: item.brand || 'STYLE CULTURE SELECT',
-        category: categoryName,
-        api_category: item.category,
-        price: convertToINR(item.price),
-        rating: item.rating || 4.5,
-        image: item.thumbnail || (item.images && item.images[0]) || null,
-        color: item.category.includes('mens') ? 'Black / Dark' : 'Ivory / Beige',
-      };
-    }),
+// 6. Generate real Google Gemini outfit recommendation via FastAPI (POST /api/style/recommend)
+// Sends Authorization header automatically when the user is signed in (guest styling stays supported).
+export const generateAIRecommendation = async (
+  userPreferences,
+  { photoFile = null, signal = undefined } = {}
+) => {
+  const payload = {
+    budget: Number(userPreferences.budget) || 5000,
+    style: userPreferences.style || 'Smart Casual',
+    occasion: userPreferences.occasion || 'Dinner',
   };
-}
 
-export const generateAIRecommendation = async (userPreferences) => {
-  const budget = Number(userPreferences.budget) || 5000;
-  const style = userPreferences.style || 'Smart Casual';
-  const occasion = userPreferences.occasion || 'Dinner';
-
-  try {
-    const [shirtsData, shoesData, watchesData, topsData] = await Promise.all([
-      fetchLegacyDummyJsonCategory('mens-shirts').catch(() => ({ products: [] })),
-      fetchLegacyDummyJsonCategory('mens-shoes').catch(() => ({ products: [] })),
-      fetchLegacyDummyJsonCategory('mens-watches').catch(() => ({ products: [] })),
-      fetchLegacyDummyJsonCategory('tops').catch(() => ({ products: [] })),
-    ]);
-
-    const tops = [...shirtsData.products, ...topsData.products];
-    const footwear = shoesData.products;
-    const accessories = watchesData.products;
-
-    let bestOutfit = null;
-    let maxSpend = -1;
-
-    for (const top of tops) {
-      for (const shoe of footwear) {
-        const corePrice = top.price + shoe.price;
-        if (corePrice <= budget) {
-          const remaining = budget - corePrice;
-          const validAccs = accessories.filter((a) => a.price <= remaining);
-
-          const selectedItems = [top, shoe];
-          if (validAccs.length > 0) {
-            validAccs.sort((a, b) => b.price - a.price);
-            selectedItems.push(validAccs[0]);
-          }
-
-          const total = selectedItems.reduce((sum, item) => sum + item.price, 0);
-          if (total > maxSpend) {
-            maxSpend = total;
-            bestOutfit = {
-              outfit_id: `outfit_${Date.now()}`,
-              look_name: `${style} Edit`,
-              occasion,
-              products: selectedItems,
-              total,
-              budget,
-              saving: budget - total,
-              ai_insights: {
-                recommended_colors: [top.color, shoe.color],
-                styling_advice: `Curated live from catalog API for your ${userPreferences.body_shape || 'Athletic'} build and ${userPreferences.skin_tone || 'Wheatish'} undertones. Seamlessly balances visual aesthetics under ₹${budget.toLocaleString('en-IN')}.`,
-              },
-            };
-          }
-        }
-      }
-    }
-
-    if (bestOutfit) return bestOutfit;
-  } catch (err) {
-    console.warn('Error running live API outfit recommendation:', err);
+  if (userPreferences.gender) payload.gender = userPreferences.gender;
+  if (userPreferences.height) payload.height = Number(userPreferences.height);
+  if (userPreferences.body_shape) payload.body_shape = userPreferences.body_shape;
+  if (userPreferences.skin_tone) payload.skin_tone = userPreferences.skin_tone;
+  if (userPreferences.size) payload.size = userPreferences.size;
+  if (Array.isArray(userPreferences.preferred_colors) && userPreferences.preferred_colors.length > 0) {
+    payload.preferred_colors = userPreferences.preferred_colors;
+  }
+  if (userPreferences.notes && userPreferences.notes.trim()) {
+    payload.notes = userPreferences.notes.trim();
   }
 
-  return {
-    outfit_id: `outfit_${Date.now()}`,
-    look_name: `${style} Edit`,
-    occasion,
-    products: [],
-    total: 0,
-    budget,
-    saving: budget,
-    ai_insights: {
-      styling_advice:
-        'Try increasing your budget target slightly to build a complete look with available items.',
-    },
-  };
+  let hasSession = false;
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      hasSession = Boolean(data?.session?.access_token);
+    } catch {
+      hasSession = false;
+    }
+  }
+
+  let body;
+  if (photoFile) {
+    const formData = new FormData();
+    formData.append('preferences', JSON.stringify(payload));
+    formData.append('photo', photoFile);
+    body = formData;
+  } else {
+    body = payload;
+  }
+
+  return apiRequest('/api/style/recommend', {
+    method: 'POST',
+    body,
+    auth: hasSession,
+    timeoutMs: 40000,
+    signal,
+  });
 };

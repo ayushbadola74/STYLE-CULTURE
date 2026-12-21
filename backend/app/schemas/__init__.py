@@ -37,6 +37,12 @@ from app.schemas.order import (
     OrderStatus,
     OrderStatusUpdate,
 )
+from app.schemas.style import (
+    GeminiOutfitSchema,
+    MatchedCatalogProduct,
+    StyleRecommendationRequest,
+    StyleRecommendationResponse,
+)
 from app.schemas.user import (
     AuthMeResponse,
     UserProfileBase,
@@ -82,4 +88,8 @@ __all__ = [
     "OrderCreate",
     "OrderStatusUpdate",
     "OrderResponse",
+    "StyleRecommendationRequest",
+    "GeminiOutfitSchema",
+    "MatchedCatalogProduct",
+    "StyleRecommendationResponse",
 ]

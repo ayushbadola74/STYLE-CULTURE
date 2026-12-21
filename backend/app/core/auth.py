@@ -150,3 +150,17 @@ def get_current_user(
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise _unauthorized("Authentication required. Provide a valid Bearer token.")
     return verify_supabase_token(credentials.credentials.strip())
+
+
+def get_optional_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer_scheme),
+) -> Optional[AuthenticatedUser]:
+    """
+    Allow guest access when no Authorization header is provided, while strictly
+    verifying the token (returning 401/503) if one is supplied.
+    """
+    if credentials is None:
+        return None
+    if credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        raise _unauthorized("Invalid authorization header. Provide a Bearer token.")
+    return verify_supabase_token(credentials.credentials.strip())
