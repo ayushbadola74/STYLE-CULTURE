@@ -12,8 +12,12 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 from jwt.exceptions import ExpiredSignatureError, InvalidTokenError, PyJWKClientError
 from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db.session import get_db
+from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
@@ -164,3 +168,25 @@ def get_optional_current_user(
     if credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise _unauthorized("Invalid authorization header. Provide a Bearer token.")
     return verify_supabase_token(credentials.credentials.strip())
+
+
+def require_admin(
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    """
+    Enforce trusted server-side admin RBAC against PostgreSQL.
+    - Missing/invalid/expired token -> 401 Unauthorized (via get_current_user)
+    - Unconfigured DB / Supabase -> 503 Service Unavailable
+    - Authenticated non-admin or inactive user -> 403 Forbidden
+    Never trusts client-supplied role claims, headers, or user IDs.
+    """
+    user = db.scalar(
+        select(User).where(User.supabase_user_id == auth_user.supabase_user_id)
+    )
+    if user is None or not user.is_active or user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator privileges are required for this action.",
+        )
+    return user

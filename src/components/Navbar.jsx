@@ -75,6 +75,14 @@ export default function Navbar({ activePage, setActivePage, favoritesCount = 0, 
                 >
                   BUDGET LOOKS
                 </button>
+                {isAuthenticated && profile?.role === 'admin' && (
+                  <button
+                    onClick={() => setActivePage('admin')}
+                    className={`hover:opacity-100 transition-colors ${activePage === 'admin' ? `border-b-2 ${activeBorder} pb-0.5 font-bold ${textColor}` : 'opacity-80'}`}
+                  >
+                    ADMIN
+                  </button>
+                )}
               </nav>
             </div>
 

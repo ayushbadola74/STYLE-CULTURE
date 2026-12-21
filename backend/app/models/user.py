@@ -26,6 +26,10 @@ class User(Base, TimestampMixin):
             "preferred_budget IS NULL OR preferred_budget >= 0",
             name="ck_users_preferred_budget_non_negative",
         ),
+        CheckConstraint(
+            "role IN ('user', 'admin')",
+            name="ck_users_role_valid",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -49,6 +53,10 @@ class User(Base, TimestampMixin):
     preferred_budget: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 2), nullable=True)
     preferred_occasions: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True)
     photo_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    # Trusted server-side authorization role (never writable via public profile endpoints)
+    role: Mapped[str] = mapped_column(
+        String(20), default="user", server_default="user", nullable=False, index=True
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     orders: Mapped[List["Order"]] = relationship("Order", back_populates="user")

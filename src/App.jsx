@@ -9,6 +9,7 @@ import ProductCatalog from './pages/ProductCatalog';
 import BudgetCollection from './pages/BudgetCollection';
 import ExploreStyles from './pages/ExploreStyles';
 import Dashboard from './pages/Dashboard';
+import AdminDashboard from './pages/AdminDashboard';
 import AboutUs from './pages/AboutUs';
 import { getProducts, getProductById } from './services/api';
 import { X, Heart, RefreshCw, AlertCircle } from 'lucide-react';
@@ -241,6 +242,13 @@ export default function App() {
             onRemoveSavedOutfit={handleRemoveSavedOutfit}
             onRemoveFavorite={handleRemoveFavorite}
             setActivePage={handleNavigate}
+            onOpenAuth={openAuthModal}
+            showToast={showToast}
+          />
+        )}
+
+        {activePage === 'admin' && (
+          <AdminDashboard
             onOpenAuth={openAuthModal}
             showToast={showToast}
           />

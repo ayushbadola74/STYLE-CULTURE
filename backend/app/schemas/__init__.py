@@ -7,10 +7,12 @@ from app.schemas.budget import (
     BudgetOutfitResult,
 )
 from app.schemas.catalog import (
+    AdminCategoryResponse,
     CategoryBase,
     CategoryCreate,
     CategoryResponse,
     CategoryUpdate,
+    DeleteResultResponse,
     InventoryBase,
     InventoryCreate,
     InventoryResponse,
@@ -20,8 +22,10 @@ from app.schemas.catalog import (
     ProductImageBase,
     ProductImageCreate,
     ProductImageResponse,
+    ProductImageUpdate,
     ProductResponse,
     ProductUpdate,
+    StatusToggleRequest,
 )
 from app.schemas.common import (
     APIResponse,
@@ -72,8 +76,10 @@ __all__ = [
     "CategoryCreate",
     "CategoryUpdate",
     "CategoryResponse",
+    "AdminCategoryResponse",
     "ProductImageBase",
     "ProductImageCreate",
+    "ProductImageUpdate",
     "ProductImageResponse",
     "InventoryBase",
     "InventoryCreate",
@@ -83,6 +89,8 @@ __all__ = [
     "ProductCreate",
     "ProductUpdate",
     "ProductResponse",
+    "StatusToggleRequest",
+    "DeleteResultResponse",
     "DeliveryHubBase",
     "DeliveryHubCreate",
     "DeliveryHubResponse",

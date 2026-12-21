@@ -96,6 +96,7 @@ class UserProfileResponse(UserProfileBase):
     id: int
     supabase_user_id: Optional[str] = None
     email: str
+    role: str = "user"
     is_active: bool
     created_at: datetime
     updated_at: datetime
