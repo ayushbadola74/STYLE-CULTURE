@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import datetime
+import hmac
 import json
 import logging
 from decimal import Decimal
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -24,6 +25,7 @@ from app.models.commerce import (
     CartItem,
     Notification,
     Payment,
+    WebhookEvent,
     WishlistItem,
 )
 from app.models.marketplace import ProductVariant
@@ -48,7 +50,11 @@ from app.schemas.commerce import (
     WishlistAddRequest,
     WishlistItemResponse,
 )
-from app.services.notifications import create_order_notification
+from app.services.notifications import (
+    build_order_email_context,
+    create_order_notification,
+    retry_pending_notifications,
+)
 from app.services.order_service import (
     CUSTOMER_CANCELLABLE_STATUSES,
     FREE_SHIPPING_THRESHOLD,
@@ -71,6 +77,7 @@ from app.services.order_service import (
 from app.services.razorpay_service import (
     RazorpayError,
     create_razorpay_order,
+    fetch_razorpay_payment,
     to_paise,
     verify_payment_signature,
     verify_webhook_signature,
@@ -752,6 +759,25 @@ def create_checkout_order(
             f"Your order {order.order_number} totaling ₹{total_amount:,.2f} has been created "
             "and is awaiting payment confirmation."
         ),
+        dedupe_key=f"order:{order.id}:order_created",
+        context={
+            "customer_name": user.name or "Valued Customer",
+            "order_number": order.order_number,
+            "order_status": order.status,
+            "payment_status": order.payment_status,
+            "total_amount": total_amount,
+            "shipping_address": order.shipping_address,
+            "items": [
+                {
+                    "name": oi.product_name_snapshot,
+                    "size": oi.size,
+                    "color": oi.color,
+                    "quantity": oi.quantity,
+                    "line_total": oi.line_total,
+                }
+                for oi in order.items
+            ],
+        },
     )
 
     # Clear cart atomically with order placement
@@ -793,7 +819,13 @@ def verify_razorpay_payment(
         # Idempotent replay protection
         return OrderDetailResponse.model_validate(serialize_order_detail(order))
 
-    if order.razorpay_order_id and order.razorpay_order_id != payload.razorpay_order_id:
+    if not order.razorpay_order_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Order has no associated Razorpay order ID.",
+        )
+
+    if order.razorpay_order_id != payload.razorpay_order_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Razorpay order ID mismatch.",
@@ -833,6 +865,8 @@ def verify_razorpay_payment(
             event_type="payment_failed",
             subject=f"Payment Verification Failed — {order.order_number}",
             message=f"Payment verification failed for order {order.order_number}. No charge was confirmed.",
+            dedupe_key=f"order:{order.id}:payment_failed:{payload.razorpay_payment_id[:40]}",
+            context=build_order_email_context(order),
         )
         db.commit()
         raise HTTPException(
@@ -850,6 +884,40 @@ def verify_razorpay_payment(
             detail="This payment ID has already been applied to another order.",
         )
 
+    # Authoritative server-side payment amount/currency/order verification via Razorpay API
+    try:
+        rp_payment = fetch_razorpay_payment(payload.razorpay_payment_id)
+    except RazorpayError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    expected_paise = to_paise(order.total_amount)
+    rp_amount = rp_payment.get("amount")
+    rp_currency = str(rp_payment.get("currency") or "").upper()
+    rp_order_ref = rp_payment.get("order_id")
+    if (
+        (rp_order_ref and rp_order_ref != order.razorpay_order_id)
+        or (rp_currency and rp_currency != order.currency.upper())
+        or (rp_amount is None or int(rp_amount) != expected_paise)
+    ):
+        db.add(
+            Payment(
+                order_id=order.id,
+                provider="razorpay",
+                razorpay_order_id=payload.razorpay_order_id,
+                razorpay_payment_id=None,
+                amount=order.total_amount,
+                currency=order.currency,
+                status="failed",
+                failure_reason="Payment amount, currency, or order reference mismatch.",
+            )
+        )
+        order.payment_status = "failed"
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Payment amount or order reference does not match the order total.",
+        )
+
     old_status = order.status
     order.payment_status = "paid"
     order.razorpay_payment_id = payload.razorpay_payment_id
@@ -861,7 +929,7 @@ def verify_razorpay_payment(
             from_status=old_status,
             to_status="confirmed",
             changed_by_user_id=user.id,
-            note="Payment signature verified via Razorpay.",
+            note="Payment signature and amount verified via Razorpay.",
         )
 
     existing_pay = db.scalar(
@@ -897,6 +965,8 @@ def verify_razorpay_payment(
         event_type="payment_succeeded",
         subject=f"Payment Confirmed — Order {order.order_number}",
         message=f"Thank you! Payment of ₹{order.total_amount:,.2f} for order {order.order_number} is confirmed.",
+        dedupe_key=f"order:{order.id}:payment_succeeded",
+        context=build_order_email_context(order),
     )
     db.commit()
     return OrderDetailResponse.model_validate(serialize_order_detail(load_order_full(db, order.id)))
@@ -952,6 +1022,8 @@ def report_payment_failure(
             f"Payment for order {order.order_number} could not be completed. "
             "Reserved inventory has been restored."
         ),
+        dedupe_key=f"order:{order.id}:payment_failed:checkout",
+        context=build_order_email_context(order, note=payload.reason),
     )
     db.commit()
     return OrderDetailResponse.model_validate(serialize_order_detail(load_order_full(db, order.id)))
@@ -959,7 +1031,7 @@ def report_payment_failure(
 
 @router.post("/payments/webhook")
 async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
-    """Verified Razorpay webhook endpoint with strict HMAC-SHA256 & event-id idempotency."""
+    """Verified Razorpay webhook endpoint with strict HMAC-SHA256, audit table, & event-id idempotency."""
     settings = get_settings()
     if not settings.razorpay_webhook_secret:
         raise HTTPException(
@@ -977,8 +1049,9 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
         )
 
     if event_id:
-        already_seen = db.scalar(select(Payment.id).where(Payment.webhook_event_id == event_id))
-        if already_seen is not None:
+        seen_wh = db.scalar(select(WebhookEvent.id).where(WebhookEvent.event_id == event_id))
+        seen_pay = db.scalar(select(Payment.id).where(Payment.webhook_event_id == event_id))
+        if seen_wh is not None or seen_pay is not None:
             return {"status": "duplicate_ignored", "event_id": event_id}
 
     try:
@@ -988,14 +1061,31 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
             status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid webhook JSON."
         ) from exc
 
-    event_name = body.get("event", "")
+    event_name = str(body.get("event") or "unknown")[:80]
     payment_entity = (
         body.get("payload", {}).get("payment", {}).get("entity", {}) or {}
     )
     rp_order_id = payment_entity.get("order_id")
     rp_payment_id = payment_entity.get("id")
+    rp_amount = payment_entity.get("amount")
+    rp_currency = str(payment_entity.get("currency") or "").upper() or None
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    wh_event = WebhookEvent(
+        provider="razorpay",
+        event_id=event_id,
+        event_name=event_name,
+        razorpay_order_id=rp_order_id,
+        razorpay_payment_id=rp_payment_id,
+        processing_status="received",
+    )
+    db.add(wh_event)
 
     if not rp_order_id:
+        wh_event.processing_status = "ignored"
+        wh_event.note = "Missing payment order_id in payload."
+        wh_event.processed_at = now
+        db.commit()
         return {"status": "ignored", "reason": "missing_order_id"}
 
     order = db.scalars(
@@ -1004,14 +1094,56 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
         .where(Order.razorpay_order_id == rp_order_id)
     ).unique().first()
     if order is None:
+        wh_event.processing_status = "ignored"
+        wh_event.note = "No matching order found for razorpay_order_id."
+        wh_event.processed_at = now
+        db.commit()
         return {"status": "ignored", "reason": "order_not_found"}
 
     if event_name == "payment.captured":
+        # Verify authoritative amount & currency before touching order state
+        expected_paise = to_paise(order.total_amount)
+        if (rp_amount is not None and int(rp_amount) != expected_paise) or (
+            rp_currency and rp_currency != order.currency.upper()
+        ):
+            wh_event.processing_status = "amount_mismatch"
+            wh_event.note = f"Expected {expected_paise} {order.currency}, got {rp_amount} {rp_currency or ''}."
+            wh_event.processed_at = now
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Webhook payment amount or currency mismatch.",
+            )
+
         if order.payment_status == "paid":
+            wh_event.processing_status = "duplicate_ignored"
+            wh_event.note = "Order was already marked paid."
+            wh_event.processed_at = now
+            db.commit()
             return {"status": "duplicate_ignored", "order_number": order.order_number}
+
+        # Duplicate payment ID protection across orders
+        existing_pay = (
+            db.scalar(select(Payment).where(Payment.razorpay_payment_id == rp_payment_id))
+            if rp_payment_id
+            else None
+        )
+        if existing_pay is not None and existing_pay.order_id != order.id:
+            wh_event.processing_status = "ignored"
+            wh_event.note = "Payment ID already mapped to a different order."
+            wh_event.processed_at = now
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Payment ID already mapped to a different order.",
+            )
+
         old_status = order.status
         order.payment_status = "paid"
         order.razorpay_payment_id = rp_payment_id or order.razorpay_payment_id
+
+        # Out-of-order safety: never silently resurrect stock on a cancelled order
+        late_capture = order.status == "cancelled"
         if order.status == "pending":
             order.status = "confirmed"
             record_status_history(
@@ -1022,11 +1154,21 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
                 changed_by_user_id=None,
                 note="Confirmed via verified Razorpay webhook (payment.captured).",
             )
-        existing_pay = (
-            db.scalar(select(Payment).where(Payment.razorpay_payment_id == rp_payment_id))
-            if rp_payment_id
-            else None
-        )
+            wh_event.processing_status = "processed"
+        elif late_capture:
+            record_status_history(
+                db,
+                order_id=order.id,
+                from_status=old_status,
+                to_status=old_status,
+                changed_by_user_id=None,
+                note="Late payment.captured received for cancelled order — manual refund/review required.",
+            )
+            wh_event.processing_status = "late_capture_review"
+            wh_event.note = "Captured after order cancellation; inventory was not auto-deducted."
+        else:
+            wh_event.processing_status = "processed"
+
         if existing_pay is None:
             db.add(
                 Payment(
@@ -1044,6 +1186,8 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
             existing_pay.status = "paid"
             if event_id and not existing_pay.webhook_event_id:
                 existing_pay.webhook_event_id = event_id
+
+        wh_event.processed_at = now
         create_order_notification(
             db,
             user_id=order.user_id,
@@ -1051,20 +1195,33 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
             recipient_email=order.user.email if order.user else None,
             event_type="payment_succeeded",
             subject=f"Payment Confirmed — Order {order.order_number}",
-            message=f"Payment captured for order {order.order_number}.",
+            message=f"Payment captured for order {order.order_number}."
+            + (" Our team is reviewing this late capture regarding your cancelled order." if late_capture else ""),
+            dedupe_key=f"order:{order.id}:payment_succeeded",
+            context=build_order_email_context(order),
         )
         db.commit()
-        return {"status": "processed", "event": event_name, "order_number": order.order_number}
+        return {
+            "status": wh_event.processing_status,
+            "event": event_name,
+            "order_number": order.order_number,
+        }
 
     if event_name == "payment.failed":
         if order.payment_status == "paid":
+            wh_event.processing_status = "ignored"
+            wh_event.note = "Out-of-order payment.failed ignored because order is already paid."
+            wh_event.processed_at = now
+            db.commit()
             return {"status": "ignored", "reason": "already_paid"}
+
         old_status = order.status
         order.payment_status = "failed"
+        fail_reason = payment_entity.get("error_description") or "Payment failed."
         if order.status == "pending":
             order.status = "cancelled"
-            order.cancelled_at = datetime.datetime.now(datetime.timezone.utc)
-            order.cancel_reason = payment_entity.get("error_description") or "Payment failed."
+            order.cancelled_at = now
+            order.cancel_reason = fail_reason
             restore_order_inventory(db, order)
             record_status_history(
                 db,
@@ -1084,12 +1241,29 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
                 amount=order.total_amount,
                 currency=order.currency,
                 status="failed",
-                failure_reason=payment_entity.get("error_description") or "Payment failed.",
+                failure_reason=fail_reason,
             )
         )
+        create_order_notification(
+            db,
+            user_id=order.user_id,
+            order_id=order.id,
+            recipient_email=order.user.email if order.user else None,
+            event_type="payment_failed",
+            subject=f"Payment Failed — Order {order.order_number}",
+            message=f"Payment for order {order.order_number} could not be completed. Eligible reserved inventory has been restored.",
+            dedupe_key=f"order:{order.id}:payment_failed:webhook",
+            context=build_order_email_context(order, note=fail_reason),
+        )
+        wh_event.processing_status = "processed"
+        wh_event.processed_at = now
         db.commit()
         return {"status": "processed", "event": event_name, "order_number": order.order_number}
 
+    wh_event.processing_status = "ignored"
+    wh_event.note = f"Unhandled event type: {event_name}"
+    wh_event.processed_at = now
+    db.commit()
     return {"status": "ignored", "event": event_name}
 
 
@@ -1160,6 +1334,8 @@ def cancel_my_order(
         event_type="order_cancelled",
         subject=f"Order Cancelled — {order.order_number}",
         message=f"Your order {order.order_number} has been cancelled.",
+        dedupe_key=f"order:{order.id}:status:cancelled",
+        context=build_order_email_context(order, note=order.cancel_reason),
     )
     db.commit()
     return OrderDetailResponse.model_validate(serialize_order_detail(load_order_full(db, order.id)))
@@ -1204,6 +1380,8 @@ def request_order_return(
         event_type="return_requested",
         subject=f"Return Request Received — {order.order_number}",
         message=f"Your return request for order {order.order_number} is under review.",
+        dedupe_key=f"order:{order.id}:return_requested",
+        context=build_order_email_context(order, note=order.return_reason),
     )
     db.commit()
     return OrderDetailResponse.model_validate(serialize_order_detail(load_order_full(db, order.id)))
@@ -1241,3 +1419,26 @@ def mark_notification_read(
     db.commit()
     db.refresh(note)
     return note
+
+
+@router.post("/internal/notifications/retry")
+def cron_retry_notifications(
+    request: Request,
+    batch_size: int = Query(default=25, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """Cron-safe endpoint to retry temporary notification failures using CRON_SECRET."""
+    settings = get_settings()
+    if not settings.cron_secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="CRON_SECRET is not configured on the server.",
+        )
+    auth_header = request.headers.get("authorization", "")
+    expected = f"Bearer {settings.cron_secret}"
+    if not hmac.compare_digest(auth_header.strip(), expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing cron authorization token.",
+        )
+    return retry_pending_notifications(db, batch_size=batch_size)

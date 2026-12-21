@@ -114,3 +114,43 @@ def verify_webhook_signature(*, raw_body: bytes, received_signature: str) -> boo
         return False
     expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, received_signature.strip())
+
+
+def fetch_razorpay_payment(payment_id: str) -> Dict[str, Any]:
+    """Fetch authoritative payment details (amount, currency, status, order_id) from Razorpay."""
+    settings = get_settings()
+    if not settings.is_razorpay_configured:
+        raise RazorpayError(
+            "Razorpay is not configured on the server.",
+            status_code=503,
+            error_code="RAZORPAY_NOT_CONFIGURED",
+        )
+    try:
+        with httpx.Client(timeout=15.0) as client:
+            res = client.get(
+                f"{RAZORPAY_API_BASE}/payments/{payment_id}",
+                auth=(settings.razorpay_key_id or "", settings.razorpay_key_secret or ""),
+            )
+    except httpx.TimeoutException as exc:
+        logger.warning("Razorpay payment lookup timed out.")
+        raise RazorpayError(
+            "Payment gateway timed out while confirming payment details.",
+            status_code=504,
+            error_code="RAZORPAY_TIMEOUT",
+        ) from exc
+    except httpx.HTTPError as exc:
+        logger.warning("Razorpay payment lookup HTTP error: %s", exc.__class__.__name__)
+        raise RazorpayError(
+            "Unable to reach Razorpay payment gateway.",
+            status_code=502,
+            error_code="RAZORPAY_UNAVAILABLE",
+        ) from exc
+
+    if res.status_code >= 400:
+        logger.warning("Razorpay payment lookup rejected (status=%s)", res.status_code)
+        raise RazorpayError(
+            "Payment gateway could not confirm this payment ID.",
+            status_code=502,
+            error_code="RAZORPAY_PAYMENT_LOOKUP_FAILED",
+        )
+    return res.json()

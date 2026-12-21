@@ -13,18 +13,23 @@ import {
 import confetti from 'canvas-confetti';
 import { generateAIRecommendation } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import VirtualTryOnStudio from '../components/VirtualTryOnStudio';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export default function AIStylist({
   initialBudget = 5000,
+  initialMode = 'try-on',
+  initialProduct = null,
   onSaveOutfit,
   onSelectProduct,
+  onOpenAuth,
   showToast,
 }) {
   const { profile } = useAuth();
 
+  const [mode, setMode] = useState(initialProduct ? 'try-on' : initialMode);
   const [step, setStep] = useState(1);
   const [loadingStepText, setLoadingStepText] = useState('Analyzing your preferences...');
   const [requestError, setRequestError] = useState(null);
@@ -47,10 +52,18 @@ export default function AIStylist({
   // Result State
   const [outfitResult, setOutfitResult] = useState(null);
 
-  // Sync initial budget if passed from props
+  // Sync initial budget & mode when navigated from product pages ("AI Try On")
   useEffect(() => {
     if (initialBudget) setBudget(initialBudget);
   }, [initialBudget]);
+
+  useEffect(() => {
+    if (initialProduct) {
+      setMode('try-on');
+    } else if (initialMode === 'stylist' || initialMode === 'try-on') {
+      setMode(initialMode);
+    }
+  }, [initialMode, initialProduct]);
 
   // Pre-fill defaults from authenticated user's profile when loaded
   useEffect(() => {
@@ -182,19 +195,57 @@ export default function AIStylist({
     <div className="min-h-screen bg-[#F7F7F5] pt-36 pb-12 px-6">
       <div className="max-w-4xl mx-auto">
         {/* Header Title */}
-        <div className="text-center space-y-4 mb-12">
+        <div className="text-center space-y-4 mb-10">
           <span className="text-[10px] uppercase tracking-[0.3em] text-[#777777] font-semibold flex items-center justify-center gap-2">
             <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-            <span>AI STYLIST CURATION ENGINE</span>
+            <span>{mode === 'try-on' ? 'AI VIRTUAL TRY-ON STUDIO' : 'AI STYLIST CURATION ENGINE'}</span>
           </span>
           <h1 className="font-serif-editorial text-4xl md:text-6xl font-light text-[#000000]">
-            YOUR STYLE, CURATED BY AI.
+            {mode === 'try-on' ? 'SEE IT ON YOURSELF.' : 'YOUR STYLE, CURATED BY AI.'}
           </h1>
-          <p className="text-xs uppercase tracking-widest text-[#777777] max-w-lg mx-auto">
-            Tell us a little about yourself. We'll create a complete look designed around you within
-            your budget.
+          <p className="text-xs uppercase tracking-widest text-[#777777] max-w-xl mx-auto">
+            {mode === 'try-on'
+              ? 'Upload your photo, choose any apparel item from our catalog, and preview how it looks on you.'
+              : "Tell us a little about yourself. We'll create a complete look designed around you within your budget."}
           </p>
+
+          {/* Editorial Mode Switcher */}
+          <div className="inline-flex border border-[#D8D6D1] bg-[#EFEDE8]/60 p-1 mt-2">
+            <button
+              type="button"
+              onClick={() => setMode('try-on')}
+              className={`px-5 py-2.5 text-[10px] uppercase tracking-[0.2em] font-bold transition-colors ${
+                mode === 'try-on'
+                  ? 'bg-[#181818] text-[#F7F7F5]'
+                  : 'text-[#555555] hover:text-[#181818]'
+              }`}
+            >
+              AI Virtual Try-On
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('stylist')}
+              className={`px-5 py-2.5 text-[10px] uppercase tracking-[0.2em] font-bold transition-colors ${
+                mode === 'stylist'
+                  ? 'bg-[#181818] text-[#F7F7F5]'
+                  : 'text-[#555555] hover:text-[#181818]'
+              }`}
+            >
+              AI Outfit Stylist
+            </button>
+          </div>
         </div>
+
+        {/* VIRTUAL TRY-ON STUDIO MODE */}
+        {mode === 'try-on' ? (
+          <VirtualTryOnStudio
+            initialProduct={initialProduct}
+            onSelectProduct={onSelectProduct}
+            onOpenAuth={onOpenAuth}
+            showToast={showToast}
+          />
+        ) : (
+        <>
 
         {/* Multi-Step Progress Indicator (Steps 1 to 5) */}
         {step <= 5 && (
@@ -929,6 +980,8 @@ export default function AIStylist({
               </div>
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

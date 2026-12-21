@@ -13,7 +13,7 @@ import Checkout from './pages/Checkout';
 import Dashboard from './pages/Dashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import AboutUs from './pages/AboutUs';
-import { getStorefront, getProductById, getRelatedProducts } from './services/api';
+import { getStorefront, getProductById, getRelatedProducts, classifyProductForTryOn } from './services/api';
 import {
   addWishlistItemApi,
   fetchWishlist,
@@ -22,7 +22,7 @@ import {
 } from './services/commerceApi';
 import { useAuth } from './context/AuthContext';
 import { useCart } from './context/CartContext';
-import { X, Heart, ShoppingBag, RefreshCw, AlertCircle } from 'lucide-react';
+import { X, Heart, ShoppingBag, RefreshCw, AlertCircle, Sparkles } from 'lucide-react';
 
 export default function App() {
   const { isAuthenticated, profile } = useAuth();
@@ -359,8 +359,11 @@ export default function App() {
         {activePage === 'ai-stylist' && (
           <AIStylist
             initialBudget={pageParam?.budget || 5000}
+            initialMode={pageParam?.mode || 'try-on'}
+            initialProduct={pageParam?.product || null}
             onSaveOutfit={handleSaveOutfit}
             onSelectProduct={handleSelectProduct}
+            onOpenAuth={openAuthModal}
             showToast={showToast}
           />
         )}
@@ -632,6 +635,32 @@ export default function App() {
                 </div>
 
                 <div className="space-y-2 pt-4">
+                  {classifyProductForTryOn(selectedProductDetail).supported && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const chosen = {
+                          ...selectedProductDetail,
+                          image: activeDetailImage || selectedProductDetail.image,
+                        };
+                        try {
+                          sessionStorage.setItem(
+                            'styleculture_tryon_product',
+                            JSON.stringify(chosen)
+                          );
+                        } catch {
+                          // ignore quota errors
+                        }
+                        setSelectedProductDetail(null);
+                        setDetailError(null);
+                        handleNavigate('ai-stylist', { mode: 'try-on', product: chosen });
+                      }}
+                      className="w-full bg-[#EFEDE8] border border-[#181818] text-[#181818] py-3 text-xs uppercase tracking-widest font-bold flex items-center justify-center gap-2 hover:bg-[#181818] hover:text-[#F7F7F5] transition-colors"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>AI TRY ON</span>
+                    </button>
+                  )}
                   <button
                     disabled={
                       addingToBag ||

@@ -24,6 +24,7 @@ from app.routes import (
     health,
     marketplace,
     style,
+    tryon,
     users,
 )
 
@@ -82,10 +83,13 @@ def create_app() -> FastAPI:
     application.include_router(marketplace.router)
     application.include_router(budget.router)
     application.include_router(style.router)
+    application.include_router(tryon.router)
+    application.include_router(tryon.admin_router)
     application.include_router(admin.router)
     application.include_router(admin_marketplace.router)
     application.include_router(commerce.router)
     application.include_router(admin_orders.router)
+    application.include_router(admin_orders.ops_router)
 
     return application
 

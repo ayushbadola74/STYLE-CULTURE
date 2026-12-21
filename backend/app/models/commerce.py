@@ -209,8 +209,16 @@ class Notification(Base):
     __tablename__ = "notifications"
     __table_args__ = (
         CheckConstraint(
-            "delivery_status IN ('sent', 'pending_email_config', 'failed', 'in_app_only')",
+            "delivery_status IN ('sent', 'pending_email_config', 'pending_retry', 'failed', 'in_app_only')",
             name="ck_notifications_delivery_status_valid",
+        ),
+        CheckConstraint(
+            "failure_type IS NULL OR failure_type IN ('temporary', 'permanent')",
+            name="ck_notifications_failure_type_valid",
+        ),
+        CheckConstraint(
+            "retry_count >= 0 AND max_retries >= 0",
+            name="ck_notifications_retry_non_negative",
         ),
     )
 
@@ -227,6 +235,9 @@ class Notification(Base):
         nullable=True,
         index=True,
     )
+    dedupe_key: Mapped[Optional[str]] = mapped_column(
+        String(160), unique=True, nullable=True, index=True
+    )
     event_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     channel: Mapped[str] = mapped_column(
         String(20), default="in_app", server_default="in_app", nullable=False
@@ -235,11 +246,50 @@ class Notification(Base):
     subject: Mapped[str] = mapped_column(String(200), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     delivery_status: Mapped[str] = mapped_column(
-        String(30), default="in_app_only", server_default="in_app_only", nullable=False
+        String(30), default="in_app_only", server_default="in_app_only", nullable=False, index=True
     )
+    retry_count: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    max_retries: Mapped[int] = mapped_column(
+        Integer, default=3, server_default="3", nullable=False
+    )
+    failure_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_attempt_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     is_read: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class WebhookEvent(Base):
+    __tablename__ = "webhook_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider: Mapped[str] = mapped_column(
+        String(30), default="razorpay", server_default="razorpay", nullable=False
+    )
+    event_id: Mapped[Optional[str]] = mapped_column(
+        String(120), unique=True, nullable=True, index=True
+    )
+    event_name: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    razorpay_order_id: Mapped[Optional[str]] = mapped_column(
+        String(80), nullable=True, index=True
+    )
+    razorpay_payment_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    processing_status: Mapped[str] = mapped_column(
+        String(40), default="received", server_default="received", nullable=False, index=True
+    )
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+    processed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )

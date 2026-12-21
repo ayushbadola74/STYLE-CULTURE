@@ -8,6 +8,7 @@ from app.models.commerce import (
     Notification,
     OrderStatusHistory,
     Payment,
+    WebhookEvent,
     WishlistItem,
 )
 from app.models.marketplace import (
@@ -18,6 +19,7 @@ from app.models.marketplace import (
     ProductVariant,
 )
 from app.models.order import DeliveryHub, Order, OrderItem
+from app.models.tryon import VirtualTryOnJob
 from app.models.user import User
 
 __all__ = [
@@ -41,4 +43,6 @@ __all__ = [
     "Payment",
     "OrderStatusHistory",
     "Notification",
+    "WebhookEvent",
+    "VirtualTryOnJob",
 ]

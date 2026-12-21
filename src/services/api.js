@@ -320,3 +320,79 @@ export const buildBudgetOutfits = async (params = {}, { signal } = {}) => {
     signal,
   });
 };
+
+// 5. AI Virtual Try-On (dedicated image-to-image provider via FastAPI)
+const TRYON_ONE_PIECE_KW = [
+  'dress', 'saree', 'sari', 'jumpsuit', 'gown', 'suit', 'lehenga', 'co-ord', 'coord', 'romper', 'kaftan', 'anarkali',
+];
+const TRYON_BOTTOM_KW = [
+  'jean', 'trouser', 'pant', 'short', 'skirt', 'jogger', 'chino', 'legging', 'cargo', 'slack', 'palazzo', 'dhoti',
+];
+const TRYON_TOP_KW = [
+  'shirt', 't-shirt', 'tshirt', 'tee', 'top', 'blouse', 'jacket', 'coat', 'hoodie', 'sweatshirt',
+  'sweater', 'pullover', 'cardigan', 'blazer', 'kurta', 'sherwani', 'tunic', 'knitwear', 'winter', 'outerwear', 'polo', 'vest',
+];
+const TRYON_UNSUPPORTED_KW = [
+  'watch', 'jewel', 'necklace', 'earring', 'bracelet', 'ring', 'bag', 'backpack', 'wallet', 'belt',
+  'sunglass', 'eyewear', 'perfume', 'beauty', 'cosmetic', 'cap', 'hat', 'scarf', 'sock', 'shoe',
+  'sneaker', 'boot', 'loafer', 'heel', 'sandal', 'footwear', 'accessor',
+];
+
+const matchesWholeWord = (text, keywords) =>
+  keywords.some((kw) => new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:e?s)?\\b`, 'i').test(text));
+
+export const classifyProductForTryOn = (product) => {
+  const hay = `${product?.category || ''} ${product?.name || ''}`.toLowerCase();
+  if (
+    matchesWholeWord(hay, TRYON_UNSUPPORTED_KW) &&
+    !matchesWholeWord(hay, ['shirt', 'dress', 'jacket', 'trouser', 'jean', 'kurta', 'saree', 'hoodie', 'blazer', 'sweater', 'coat', 'top'])
+  ) {
+    return { garmentCategory: 'auto', supported: false };
+  }
+  if (matchesWholeWord(hay, TRYON_ONE_PIECE_KW)) {
+    return { garmentCategory: 'one-pieces', supported: true };
+  }
+  if (matchesWholeWord(hay, TRYON_BOTTOM_KW)) {
+    return { garmentCategory: 'bottoms', supported: true };
+  }
+  if (matchesWholeWord(hay, TRYON_TOP_KW)) {
+    return { garmentCategory: 'tops', supported: true };
+  }
+  if (matchesWholeWord(hay, TRYON_UNSUPPORTED_KW)) {
+    return { garmentCategory: 'auto', supported: false };
+  }
+  return { garmentCategory: 'auto', supported: true };
+};
+
+export const getTryOnConfig = async ({ signal } = {}) => {
+  return apiRequest('/api/tryon/config', { method: 'GET', signal });
+};
+
+export const generateVirtualTryOn = async ({
+  photoFile,
+  productId,
+  garmentCategory = 'auto',
+  consentExternalAi = false,
+  signal = undefined,
+}) => {
+  const formData = new FormData();
+  formData.append('photo', photoFile);
+  formData.append('product_id', String(productId));
+  formData.append('garment_category', garmentCategory);
+  formData.append('consent_external_ai', consentExternalAi ? 'true' : 'false');
+
+  return apiRequest('/api/tryon/generate', {
+    method: 'POST',
+    body: formData,
+    auth: true,
+    timeoutMs: 110000,
+    signal,
+  });
+};
+
+export const deleteTryOnResult = async (jobId) => {
+  return apiRequest(`/api/tryon/results/${encodeURIComponent(jobId)}`, {
+    method: 'DELETE',
+    auth: true,
+  });
+};

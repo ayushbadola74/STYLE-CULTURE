@@ -87,7 +87,6 @@ def get_or_create_user_profile(db: Session, auth_user: AuthenticatedUser) -> Use
     try:
         db.commit()
         db.refresh(new_user)
-        return new_user
     except IntegrityError as exc:
         db.rollback()
         # Handle concurrent first-request race safely
@@ -101,6 +100,28 @@ def get_or_create_user_profile(db: Session, auth_user: AuthenticatedUser) -> Use
             status_code=status.HTTP_409_CONFLICT,
             detail="An account with this email already exists.",
         ) from exc
+
+    # Best-effort deduped welcome notification (never fails account provisioning)
+    try:
+        from app.services.notifications import create_order_notification
+
+        create_order_notification(
+            db,
+            user_id=new_user.id,
+            order_id=None,
+            recipient_email=new_user.email,
+            event_type="welcome",
+            subject="Welcome to STYLE CULTURE",
+            message="Thank you for joining STYLE CULTURE. Explore curated fashion, the Budget Outfit Builder, and AI Stylist.",
+            dedupe_key=f"user:{new_user.id}:welcome",
+            context={"customer_name": new_user.name},
+        )
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Welcome notification skipped (error_type=%s)", exc.__class__.__name__)
+
+    return new_user
 
 
 def update_user_profile(db: Session, user: User, payload: UserProfileUpdate) -> User:

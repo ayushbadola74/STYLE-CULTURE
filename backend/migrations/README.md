@@ -10,7 +10,9 @@ STYLE CULTURE uses clean, idempotent, transactional SQL migrations for PostgreSQ
 | `002_phase6_user_admin_role.sql` | Phase 6 | Adds `role VARCHAR(20) NOT NULL DEFAULT 'user'`, check constraint `ck_users_role_valid` (`role IN ('user', 'admin')`), and index `ix_users_role` to `users`. Existing users default safely to `'user'`. |
 | `003_phase7_scalable_marketplace.sql` | Phase 7 | Adds `brands`, `collections`, `collection_products`, `product_variants`, and `homepage_sections`, plus additive columns (`brand_id`, `specifications`, `is_trending`, `is_best_seller`, `is_featured`, `popularity_score`, `is_demo`) and composite indexes on `products`. Flags pre-existing `SC-DEMO-*` rows with `is_demo = true`. |
 | `004_variant_inventory_and_search_indexes.sql` | Phase 7 | Adds nullable `inventory.variant_id` FK (`product_variants.id`, `ON DELETE SET NULL`), index `ix_inventory_variant_id`, enables `pg_trgm` in `extensions`, and creates GIN trigram indexes on `lower(name)`, `lower(brand)`, and `lower(sku)` on `products`. Applied live. |
-| `005_phase8_ecommerce_experience.sql` | Phase 8 | Adds `carts`, `cart_items`, `wishlist_items`, `addresses`, `payments`, `order_status_history`, and `notifications`; extends `orders` and `order_items` with historical snapshots, Razorpay tracking, expanded statuses, and inventory deduction/restoration flags. |
+| `005_phase8_ecommerce_experience.sql` | Phase 8 | Adds `carts`, `cart_items`, `wishlist_items`, `addresses`, `payments`, `order_status_history`, and `notifications`; extends `orders` and `order_items` with historical snapshots, Razorpay tracking, expanded statuses, and inventory deduction/restoration flags. Applied live. |
+| `006_phase9_payments_notifications_hardening.sql` | Phase 9 | Adds deduplication (`dedupe_key`), retry tracking (`retry_count`, `max_retries`, `failure_type`, `last_error`, `last_attempt_at`, `sent_at`) to `notifications`, and creates `webhook_events` audit/idempotency table. Applied live. |
+| `007_virtual_tryon_jobs.sql` | Virtual Try-On | Creates `virtual_tryon_jobs` audit metadata table (never stores raw user photographs or public image URLs). |
 
 ## How to Apply (PostgreSQL)
 

@@ -118,6 +118,60 @@ class Settings(BaseModel):
     smtp_password: Optional[str] = None
     email_from: Optional[str] = None
 
+    # Optional distributed rate limiting (Upstash Redis REST API) & Cron secret
+    upstash_redis_rest_url: Optional[str] = None
+    upstash_redis_rest_token: Optional[str] = None
+    cron_secret: Optional[str] = None
+
+    # AI Virtual Try-On (FREE Hugging Face ZeroGPU priority; optional paid adapters)
+    tryon_provider: str = "auto"
+    hf_token: Optional[str] = None
+    hf_space_id: Optional[str] = None
+    hf_space_url: Optional[str] = None
+    hf_tryon_api_name: str = "tryon"
+    hf_tryon_timeout_seconds: int = Field(default=120, ge=20, le=240)
+    tryon_daily_max_generations: int = Field(default=0, ge=0, le=10000)
+    tryon_daily_gpu_seconds_budget: int = Field(default=0, ge=0, le=86400)
+    tryon_duplicate_cooldown_seconds: int = Field(default=20, ge=0, le=300)
+    fal_api_key: Optional[str] = None
+    fal_tryon_model: str = "fal-ai/fashn/tryon/v1.6"
+    fashn_api_key: Optional[str] = None
+    tryon_mode: str = "balanced"
+    tryon_timeout_seconds: int = Field(default=90, ge=15, le=180)
+    tryon_max_image_bytes: int = Field(default=5 * 1024 * 1024, ge=102400, le=10 * 1024 * 1024)
+    tryon_min_dimension_px: int = Field(default=256, ge=128, le=1024)
+    tryon_retention_hours: int = Field(default=24, ge=1, le=168)
+
+    @property
+    def hf_resolved_space_url(self) -> Optional[str]:
+        if self.hf_space_url:
+            return self.hf_space_url.rstrip("/")
+        if not self.hf_space_id:
+            return None
+        raw = self.hf_space_id.strip().strip("/")
+        if raw.startswith("https://"):
+            return raw.rstrip("/")
+        if "/" not in raw:
+            return None
+        owner, space = raw.split("/", 1)
+        slug = f"{owner}-{space}".lower().replace("_", "-").replace(".", "-")
+        return f"https://{slug}.hf.space"
+
+    @property
+    def is_hf_tryon_configured(self) -> bool:
+        return bool(self.hf_resolved_space_url)
+
+    @property
+    def is_tryon_configured(self) -> bool:
+        pref = (self.tryon_provider or "auto").strip().lower()
+        if pref == "huggingface":
+            return self.is_hf_tryon_configured
+        if pref == "fal_fashn":
+            return bool(self.fal_api_key)
+        if pref == "fashn_direct":
+            return bool(self.fashn_api_key)
+        return bool(self.is_hf_tryon_configured or self.fal_api_key or self.fashn_api_key)
+
     @property
     def is_razorpay_configured(self) -> bool:
         return bool(self.razorpay_key_id and self.razorpay_key_secret)
@@ -125,6 +179,10 @@ class Settings(BaseModel):
     @property
     def is_smtp_configured(self) -> bool:
         return bool(self.smtp_host and self.email_from)
+
+    @property
+    def is_redis_rate_limit_configured(self) -> bool:
+        return bool(self.upstash_redis_rest_url and self.upstash_redis_rest_token)
 
     @property
     def is_gemini_configured(self) -> bool:
@@ -194,4 +252,24 @@ def get_settings() -> Settings:
         smtp_user=_clean_secret(os.getenv("SMTP_USER")),
         smtp_password=_clean_secret(os.getenv("SMTP_PASSWORD")),
         email_from=_clean_secret(os.getenv("EMAIL_FROM")),
+        upstash_redis_rest_url=_clean_url(os.getenv("UPSTASH_REDIS_REST_URL")),
+        upstash_redis_rest_token=_clean_secret(os.getenv("UPSTASH_REDIS_REST_TOKEN")),
+        cron_secret=_clean_secret(os.getenv("CRON_SECRET")),
+        tryon_provider=(os.getenv("TRYON_PROVIDER", "auto").strip().lower() or "auto"),
+        hf_token=_clean_secret(os.getenv("HF_TOKEN")),
+        hf_space_id=_clean_secret(os.getenv("HF_SPACE_ID")),
+        hf_space_url=_clean_url(os.getenv("HF_SPACE_URL")),
+        hf_tryon_api_name=(os.getenv("HF_TRYON_API_NAME", "tryon").strip().lstrip("/") or "tryon"),
+        hf_tryon_timeout_seconds=_parse_int("HF_TRYON_TIMEOUT_SECONDS", 120, minimum=20),
+        tryon_daily_max_generations=_parse_int("TRYON_DAILY_MAX_GENERATIONS", 0, minimum=0),
+        tryon_daily_gpu_seconds_budget=_parse_int("TRYON_DAILY_GPU_SECONDS_BUDGET", 0, minimum=0),
+        tryon_duplicate_cooldown_seconds=_parse_int("TRYON_DUPLICATE_COOLDOWN_SECONDS", 20, minimum=0),
+        fal_api_key=_clean_secret(os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY")),
+        fal_tryon_model=_clean_secret(os.getenv("FAL_TRYON_MODEL")) or "fal-ai/fashn/tryon/v1.6",
+        fashn_api_key=_clean_secret(os.getenv("FASHN_API_KEY")),
+        tryon_mode=(os.getenv("TRYON_MODE", "balanced").strip().lower() or "balanced"),
+        tryon_timeout_seconds=_parse_int("TRYON_TIMEOUT_SECONDS", 90, minimum=15),
+        tryon_max_image_bytes=_parse_int("TRYON_MAX_IMAGE_BYTES", 5 * 1024 * 1024, minimum=102400),
+        tryon_min_dimension_px=_parse_int("TRYON_MIN_DIMENSION_PX", 256, minimum=128),
+        tryon_retention_hours=_parse_int("TRYON_RETENTION_HOURS", 24, minimum=1),
     )
