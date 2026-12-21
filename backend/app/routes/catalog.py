@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -15,6 +15,8 @@ from app.schemas.catalog import CategoryResponse, ProductResponse
 from app.schemas.common import PaginatedResponse
 
 router = APIRouter(prefix="/api", tags=["Catalog"])
+
+CatalogSort = Literal["recommended", "newest", "price-low", "price-high", "rating"]
 
 
 @router.get("/categories", response_model=List[CategoryResponse])
@@ -34,28 +36,32 @@ def list_products(
     style: Optional[str] = Query(default=None),
     gender: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None, min_length=1, max_length=120),
+    sort: CatalogSort = Query(default="recommended"),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[ProductResponse]:
     filters = [Product.is_active.is_(True)]
 
-    if category and category.upper() != "VIEW ALL":
+    if category and category.strip().lower() not in {"view all", "all"}:
         cat_value = category.strip().lower()
         filters.append(
             (func.lower(Category.name) == cat_value) | (func.lower(Category.slug) == cat_value)
         )
     if max_price is not None:
         filters.append(Product.price <= max_price)
-    if style:
+    if style and style.strip().lower() not in {"all", "view all"}:
         filters.append(func.lower(Product.style) == style.strip().lower())
-    if gender:
+    if gender and gender.strip().lower() not in {"all", "view all"}:
         gender_value = gender.strip().lower()
         filters.append(func.lower(Product.gender).in_([gender_value, "unisex"]))
-    if search:
+    if search and search.strip():
         term = f"%{search.strip().lower()}%"
         filters.append(
-            func.lower(Product.name).like(term) | func.lower(Product.brand).like(term)
+            func.lower(Product.name).like(term)
+            | func.lower(Product.brand).like(term)
+            | func.lower(func.coalesce(Product.description, "")).like(term)
+            | func.lower(Category.name).like(term)
         )
 
     count_stmt = (
@@ -64,6 +70,16 @@ def list_products(
         .where(*filters)
     )
     total = int(db.scalar(count_stmt) or 0)
+
+    if sort == "price-low":
+        order_clauses = (Product.price.asc(), Product.id.asc())
+    elif sort == "price-high":
+        order_clauses = (Product.price.desc(), Product.id.asc())
+    elif sort == "rating":
+        order_clauses = (Product.rating.desc().nulls_last(), Product.id.asc())
+    else:
+        # "recommended" and "newest"
+        order_clauses = (Product.created_at.desc(), Product.id.asc())
 
     items_stmt = (
         select(Product)
@@ -74,7 +90,7 @@ def list_products(
             joinedload(Product.inventory_items),
         )
         .where(*filters)
-        .order_by(Product.created_at.desc(), Product.id.asc())
+        .order_by(*order_clauses)
         .limit(limit)
         .offset(offset)
     )

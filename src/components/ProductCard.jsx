@@ -1,17 +1,25 @@
 import React from 'react';
-import { Heart, Plus, Star, Eye } from 'lucide-react';
+import { Heart, Star, Eye } from 'lucide-react';
 
 export default function ProductCard({ product, onSelect, onFavorite, isFavorite = false }) {
+  const hasRating = product.rating !== null && product.rating !== undefined;
+
   return (
     <div className="group flex flex-col bg-[#EFEDE8]/50 border border-[#D8D6D1] transition-all hover:shadow-lg">
       {/* Product Image Container */}
-      <div className="relative aspect-[3/4] overflow-hidden bg-[#EFEDE8]">
-        <img
-          src={product.image}
-          alt={product.name}
-          className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-          loading="lazy"
-        />
+      <div className="relative aspect-[3/4] overflow-hidden bg-[#EFEDE8] flex items-center justify-center">
+        {product.image ? (
+          <img
+            src={product.image}
+            alt={product.name}
+            className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+            loading="lazy"
+          />
+        ) : (
+          <span className="text-[10px] uppercase tracking-[0.25em] text-[#777777]">
+            No Image
+          </span>
+        )}
 
         {/* Top Badges */}
         <div className="absolute top-3 left-3 flex flex-col gap-1 z-10 items-start">
@@ -32,9 +40,12 @@ export default function ProductCard({ product, onSelect, onFavorite, isFavorite 
             onFavorite(product);
           }}
           className={`absolute top-3 right-3 p-2 rounded-full transition-all z-10 ${
-            isFavorite ? 'bg-[#000000] text-rose-500' : 'bg-[#F7F7F5]/80 text-[#000000] hover:bg-[#000000] hover:text-[#EFEDE8]'
+            isFavorite
+              ? 'bg-[#000000] text-rose-500'
+              : 'bg-[#F7F7F5]/80 text-[#000000] hover:bg-[#000000] hover:text-[#EFEDE8]'
           }`}
-          title="Save to Favorites"
+          title={isFavorite ? 'Remove from Favorites' : 'Save to Favorites'}
+          aria-label={isFavorite ? 'Remove from Favorites' : 'Save to Favorites'}
         >
           <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-rose-500' : ''}`} />
         </button>
@@ -62,16 +73,18 @@ export default function ProductCard({ product, onSelect, onFavorite, isFavorite 
               {product.name}
             </h3>
             <span className="text-xs font-bold text-[#000000] whitespace-nowrap">
-              ₹{product.price.toLocaleString('en-IN')}
+              ₹{Number(product.price || 0).toLocaleString('en-IN')}
             </span>
           </div>
 
           <div className="flex items-center justify-between mt-1 text-[10px] text-[#777777]">
             <span className="uppercase tracking-widest">{product.category}</span>
-            <div className="flex items-center gap-1 text-amber-600 font-medium">
-              <Star className="w-3 h-3 fill-amber-500" />
-              <span>{product.rating}</span>
-            </div>
+            {hasRating && (
+              <div className="flex items-center gap-1 text-amber-600 font-medium">
+                <Star className="w-3 h-3 fill-amber-500" />
+                <span>{Number(product.rating).toFixed(1)}</span>
+              </div>
+            )}
           </div>
         </div>
 

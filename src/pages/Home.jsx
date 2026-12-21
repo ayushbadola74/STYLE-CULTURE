@@ -1,10 +1,21 @@
 import React from 'react';
 import { ArrowRight, Sparkles, ShieldCheck, Check, DollarSign, RefreshCw, Zap } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
+import ProductCardSkeleton from '../components/ProductCardSkeleton';
 import BudgetOptimizer from '../components/BudgetOptimizer';
 import FAQSection from '../components/FAQSection';
 
-export default function Home({ setActivePage, products, onSelectProduct, onFavoriteProduct, favoriteIds }) {
+export default function Home({
+  setActivePage,
+  products,
+  totalProducts = 0,
+  productsLoading = false,
+  productsError = null,
+  onRetryProducts,
+  onSelectProduct,
+  onFavoriteProduct,
+  favoriteIds,
+}) {
   return (
     <div className="space-y-0">
       {/* 1. HERO SECTION */}
@@ -170,21 +181,54 @@ export default function Home({ setActivePage, products, onSelectProduct, onFavor
               onClick={() => setActivePage('catalog')}
               className="text-xs uppercase tracking-[0.2em] font-bold text-[#000000] hover:underline underline-offset-8"
             >
-              VIEW ALL PRODUCTS ({products.length}) →
+              VIEW ALL PRODUCTS ({totalProducts || products.length}) →
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {products.slice(0, 8).map((product) => (
-              <ProductCard
-                key={product.id || product.product_id}
-                product={product}
-                onSelect={onSelectProduct}
-                onFavorite={onFavoriteProduct}
-                isFavorite={favoriteIds.includes(product.id || product.product_id)}
-              />
-            ))}
-          </div>
+          {productsLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {[...Array(4)].map((_, i) => (
+                <ProductCardSkeleton key={i} />
+              ))}
+            </div>
+          ) : productsError ? (
+            <div className="p-12 text-center bg-[#EFEDE8]/40 border border-[#D8D6D1] space-y-4">
+              <p className="font-serif-editorial text-2xl font-light text-[#000000]">
+                Catalog temporarily unavailable
+              </p>
+              <p className="text-xs text-[#777777] max-w-md mx-auto">{productsError}</p>
+              {onRetryProducts && (
+                <button
+                  onClick={onRetryProducts}
+                  className="bg-[#000000] text-[#EFEDE8] px-6 py-3 text-xs uppercase tracking-widest font-bold inline-flex items-center gap-2 hover:bg-[#333333]"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>RETRY</span>
+                </button>
+              )}
+            </div>
+          ) : products.length === 0 ? (
+            <div className="p-12 text-center bg-[#EFEDE8]/30 border border-[#D8D6D1] space-y-2">
+              <p className="font-serif-editorial text-2xl font-light text-[#777777]">
+                No catalog products available yet.
+              </p>
+              <p className="text-xs text-[#777777]">
+                Connect and seed PostgreSQL to populate the featured collection.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {products.slice(0, 8).map((product) => (
+                <ProductCard
+                  key={product.id ?? product.product_id}
+                  product={product}
+                  onSelect={onSelectProduct}
+                  onFavorite={onFavoriteProduct}
+                  isFavorite={favoriteIds.includes(product.id ?? product.product_id)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

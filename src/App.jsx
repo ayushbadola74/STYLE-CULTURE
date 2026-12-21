@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Toast from './components/Toast';
@@ -11,14 +11,17 @@ import ExploreStyles from './pages/ExploreStyles';
 import Dashboard from './pages/Dashboard';
 import AboutUs from './pages/AboutUs';
 import { getProducts, getProductById } from './services/api';
-import { X, Sparkles, Heart, Check, Tag } from 'lucide-react';
+import { X, Heart, RefreshCw, AlertCircle } from 'lucide-react';
 
 export default function App() {
   const [activePage, setActivePage] = useState('home');
   const [pageParam, setPageParam] = useState(null);
   
-  // Data state
+  // Data state (backed by FastAPI + PostgreSQL)
   const [products, setProducts] = useState([]);
+  const [productsTotal, setProductsTotal] = useState(0);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState(null);
   
   // LocalStorage Persistence for Saved Looks & Favorites (Sections 11 & 12)
   const [savedOutfits, setSavedOutfits] = useState(() => {
@@ -42,6 +45,7 @@ export default function App() {
   // Modal detail state
   const [selectedProductDetail, setSelectedProductDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState(null);
 
   // Toast notification state
   const [toast, setToast] = useState({ message: '', type: 'success' });
@@ -70,20 +74,39 @@ export default function App() {
     }
   }, [favorites]);
 
-  // Load initial products from API
+  // Load initial featured products from FastAPI backend
+  const loadInitialData = useCallback(async () => {
+    setProductsLoading(true);
+    setProductsError(null);
+    try {
+      const data = await getProducts({ limit: 8, offset: 0 });
+      setProducts(data.items || []);
+      setProductsTotal(Number(data.total ?? 0));
+    } catch (err) {
+      setProducts([]);
+      setProductsTotal(0);
+      setProductsError(err.message || 'Unable to load catalog products.');
+    } finally {
+      setProductsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    const loadInitialData = async () => {
-      try {
-        const data = await getProducts(12, 0);
-        if (data && data.products) {
-          setProducts(data.products);
-        }
-      } catch (err) {
-        console.warn("Initial API load failed:", err);
+    loadInitialData();
+  }, [loadInitialData]);
+
+  // Close product detail modal on Escape key
+  useEffect(() => {
+    if (!selectedProductDetail) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setSelectedProductDetail(null);
+        setDetailError(null);
       }
     };
-    loadInitialData();
-  }, []);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedProductDetail]);
 
   const handleNavigate = (page, param = null) => {
     setActivePage(page);
@@ -120,25 +143,35 @@ export default function App() {
     showToast("Removed from favorites.");
   };
 
-  // Open Product Details Modal with Live API Fetch
-  const handleSelectProduct = async (product) => {
-    setSelectedProductDetail(product);
-    if (product.id) {
-      setLoadingDetail(true);
-      try {
-        const fullDetail = await getProductById(product.id);
-        if (fullDetail) {
-          setSelectedProductDetail(fullDetail);
-        }
-      } catch (err) {
-        console.warn("Error fetching full product details:", err);
-      } finally {
-        setLoadingDetail(false);
+  // Open Product Details Modal with live FastAPI fetch
+  const fetchProductDetail = async (identifier) => {
+    setLoadingDetail(true);
+    setDetailError(null);
+    try {
+      const fullDetail = await getProductById(identifier);
+      if (fullDetail) {
+        setSelectedProductDetail(fullDetail);
       }
+    } catch (err) {
+      setDetailError(err.message || 'Unable to refresh product details.');
+    } finally {
+      setLoadingDetail(false);
     }
   };
 
-  const favoriteIds = favorites.map(f => f.id || f.product_id);
+  const handleSelectProduct = async (product) => {
+    setSelectedProductDetail(product);
+    setDetailError(null);
+    const identifier = product.id ?? product.sku ?? product.product_id;
+    if (identifier !== undefined && identifier !== null && identifier !== '') {
+      await fetchProductDetail(identifier);
+    }
+  };
+
+  const favoriteIds = favorites.map(f => f.id ?? f.product_id);
+  const selectedProductIsFavorite = selectedProductDetail
+    ? favoriteIds.includes(selectedProductDetail.id ?? selectedProductDetail.product_id)
+    : false;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F7F5] text-[#181818]">
@@ -156,6 +189,10 @@ export default function App() {
           <Home
             setActivePage={handleNavigate}
             products={products}
+            totalProducts={productsTotal}
+            productsLoading={productsLoading}
+            productsError={productsError}
+            onRetryProducts={loadInitialData}
             onSelectProduct={handleSelectProduct}
             onFavoriteProduct={handleFavoriteProduct}
             favoriteIds={favoriteIds}
@@ -214,24 +251,69 @@ export default function App() {
         )}
       </main>
 
-      {/* Product Details Modal (Section 7) */}
+      {/* Product Details Modal */}
       {selectedProductDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-[#000000]/70 backdrop-blur-sm animate-fade-in">
-          <div className="bg-[#F7F7F5] max-w-2xl w-full border border-[#D8D6D1] p-8 relative space-y-6 max-h-[90vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-[#000000]/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => {
+            setSelectedProductDetail(null);
+            setDetailError(null);
+          }}
+        >
+          <div
+            className="bg-[#F7F7F5] max-w-2xl w-full border border-[#D8D6D1] p-8 relative space-y-6 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedProductDetail.name}
+          >
             <button
-              onClick={() => setSelectedProductDetail(null)}
+              onClick={() => {
+                setSelectedProductDetail(null);
+                setDetailError(null);
+              }}
               className="absolute top-4 right-4 p-2 text-[#777777] hover:text-[#000000]"
+              aria-label="Close product details"
             >
               <X className="w-5 h-5" />
             </button>
 
+            {detailError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{detailError}</span>
+                </span>
+                <button
+                  onClick={() => {
+                    const id =
+                      selectedProductDetail.id ??
+                      selectedProductDetail.sku ??
+                      selectedProductDetail.product_id;
+                    if (id !== undefined && id !== null && id !== '') {
+                      fetchProductDetail(id);
+                    }
+                  }}
+                  className="text-[10px] uppercase tracking-widest font-bold border border-rose-300 px-2.5 py-1 hover:bg-rose-100"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div className="aspect-[3/4] bg-[#D8D6D1] overflow-hidden relative">
-                <img
-                  src={selectedProductDetail.image}
-                  alt={selectedProductDetail.name}
-                  className="w-full h-full object-cover"
-                />
+              <div className="aspect-[3/4] bg-[#D8D6D1] overflow-hidden relative flex items-center justify-center">
+                {selectedProductDetail.image ? (
+                  <img
+                    src={selectedProductDetail.image}
+                    alt={selectedProductDetail.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-[10px] uppercase tracking-[0.25em] text-[#777777]">
+                    No Image
+                  </span>
+                )}
                 {selectedProductDetail.discountPercentage > 0 && (
                   <span className="absolute top-3 left-3 bg-[#181818] text-emerald-400 text-[9px] uppercase tracking-widest px-2 py-1 font-bold border border-emerald-400/30">
                     -{Math.round(selectedProductDetail.discountPercentage)}% OFF
@@ -249,33 +331,54 @@ export default function App() {
                   </h2>
 
                   <div className="text-xl font-bold font-serif-editorial text-[#000000] mt-2 flex items-center gap-2">
-                    <span>₹{selectedProductDetail.price.toLocaleString('en-IN')}</span>
-                    <span className="text-[10px] text-[#777777] font-sans font-normal uppercase tracking-widest">
-                      (PROTOTYPE PRICE)
-                    </span>
+                    <span>₹{Number(selectedProductDetail.price || 0).toLocaleString('en-IN')}</span>
+                    {loadingDetail && (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#777777]" />
+                    )}
                   </div>
 
-                  <p className="text-xs text-[#333333] leading-relaxed mt-3 font-sans">
-                    {selectedProductDetail.description}
-                  </p>
+                  {selectedProductDetail.description && (
+                    <p className="text-xs text-[#333333] leading-relaxed mt-3 font-sans">
+                      {selectedProductDetail.description}
+                    </p>
+                  )}
 
                   <div className="mt-4 pt-4 border-t border-[#D8D6D1] space-y-2 text-xs text-[#333333]">
-                    <p><span className="font-bold">CATEGORY:</span> {selectedProductDetail.category}</p>
-                    <p><span className="font-bold">STOCK AVAILABILITY:</span> {selectedProductDetail.stock || 15} UNITS IN STOCK</p>
-                    <p><span className="font-bold">RATING:</span> ⭐ {selectedProductDetail.rating} / 5</p>
+                    <p>
+                      <span className="font-bold">CATEGORY:</span> {selectedProductDetail.category}
+                    </p>
+                    <p>
+                      <span className="font-bold">STOCK:</span>{' '}
+                      {selectedProductDetail.stock === null ||
+                      selectedProductDetail.stock === undefined
+                        ? 'Not listed'
+                        : selectedProductDetail.stock > 0
+                        ? `${selectedProductDetail.stock} units available`
+                        : 'Out of stock'}
+                    </p>
+                    {selectedProductDetail.rating !== null &&
+                      selectedProductDetail.rating !== undefined && (
+                        <p>
+                          <span className="font-bold">RATING:</span> ⭐{' '}
+                          {Number(selectedProductDetail.rating).toFixed(1)} / 5
+                        </p>
+                      )}
                   </div>
                 </div>
 
                 <div className="space-y-2 pt-4">
                   <button
-                    onClick={() => {
-                      handleFavoriteProduct(selectedProductDetail);
-                      setSelectedProductDetail(null);
-                    }}
+                    onClick={() => handleFavoriteProduct(selectedProductDetail)}
                     className="w-full bg-[#000000] text-[#EFEDE8] py-3.5 text-xs uppercase tracking-widest font-bold flex items-center justify-center gap-2 hover:bg-[#333333] transition-colors"
                   >
-                    <Heart className="w-4 h-4 fill-current text-rose-500" />
-                    <span>ADD TO FAVORITES</span>
+                    <Heart
+                      className={`w-4 h-4 ${
+                        selectedProductIsFavorite ? 'fill-current text-rose-500' : ''
+                      }`}
+                    />
+                    <span>
+                      {selectedProductIsFavorite ? 'REMOVE FROM FAVORITES' : 'ADD TO FAVORITES'}
+                    </span>
                   </button>
                 </div>
               </div>
