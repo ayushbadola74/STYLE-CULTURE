@@ -206,3 +206,33 @@ export const generateAIRecommendation = async (
     signal,
   });
 };
+
+// 7. Build deterministic balanced outfits from real PostgreSQL products (POST /api/budget/build)
+export const buildBudgetOutfits = async (params = {}, { signal } = {}) => {
+  const payload = {
+    budget: Number(params.budget),
+    variant_offset: Number(params.variant_offset || 0),
+  };
+
+  if (params.occasion && params.occasion.trim()) {
+    payload.occasion = params.occasion.trim();
+  }
+  if (params.style && params.style.trim()) {
+    payload.style = params.style.trim();
+  }
+  if (params.gender && params.gender.trim() && params.gender.toLowerCase() !== 'all') {
+    payload.gender = params.gender.trim();
+  }
+  if (Array.isArray(params.preferred_colors) && params.preferred_colors.length > 0) {
+    payload.preferred_colors = params.preferred_colors;
+  }
+  if (Array.isArray(params.required_categories) && params.required_categories.length > 0) {
+    payload.required_categories = params.required_categories;
+  }
+
+  return apiRequest('/api/budget/build', {
+    method: 'POST',
+    body: payload,
+    signal,
+  });
+};

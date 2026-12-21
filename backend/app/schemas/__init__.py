@@ -1,5 +1,11 @@
 """Pydantic schema exports for STYLE CULTURE API."""
 
+from app.schemas.budget import (
+    BudgetBuildRequest,
+    BudgetBuildResponse,
+    BudgetOutfitItem,
+    BudgetOutfitResult,
+)
 from app.schemas.catalog import (
     CategoryBase,
     CategoryCreate,
@@ -92,4 +98,8 @@ __all__ = [
     "GeminiOutfitSchema",
     "MatchedCatalogProduct",
     "StyleRecommendationResponse",
+    "BudgetBuildRequest",
+    "BudgetOutfitItem",
+    "BudgetOutfitResult",
+    "BudgetBuildResponse",
 ]
