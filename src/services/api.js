@@ -1,18 +1,16 @@
-// STYLE CULTURE Central Catalog & AI Stylist API Service Layer
-// All live catalog and AI styling calls go strictly through the FastAPI backend.
+// STYLE CULTURE Central Scalable Marketplace & AI Stylist API Service Layer
+// All live catalog, collection, storefront, budget, and AI styling calls go strictly through FastAPI.
 
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { apiRequest } from './apiClient';
 
 export const INR_CONVERSION_RATE = 85;
 
-// Preserved helper export for backwards compatibility
+// Preserved helper exports for backwards compatibility
 export const convertToINR = (usdPrice) => {
   if (!usdPrice) return 0;
   return Math.round((usdPrice * INR_CONVERSION_RATE) / 10) * 10;
 };
-
-// Preserved constant export for backwards compatibility (catalog UI loads live categories from /api/categories)
 export const FASHION_CATEGORIES = [];
 
 // Normalize FastAPI ProductResponse schema (handles Decimal values serialized as JSON strings)
@@ -25,11 +23,24 @@ export const normalizeProduct = (item) => {
   const primaryImageObj = sortedImages.find((img) => img.is_primary) || sortedImages[0] || null;
   const imageUrls = sortedImages.map((img) => img.image_url).filter(Boolean);
 
+  const variants = Array.isArray(item.variants)
+    ? item.variants.map((v) => ({
+        ...v,
+        price: Number(v.price ?? 0),
+        discount_percentage: Number(v.discount_percentage ?? 0),
+        stock_quantity: Number(v.stock_quantity ?? 0),
+      }))
+    : [];
+
   const inventoryItems = Array.isArray(item.inventory_items) ? item.inventory_items : [];
-  const hasInventoryData = inventoryItems.length > 0;
-  const totalStock = hasInventoryData
-    ? inventoryItems.reduce((sum, inv) => sum + Number(inv.quantity_available ?? 0), 0)
-    : null;
+  let totalStock = null;
+  if (variants.length > 0) {
+    totalStock = variants
+      .filter((v) => v.is_active !== false)
+      .reduce((sum, v) => sum + Number(v.stock_quantity ?? 0), 0);
+  } else if (inventoryItems.length > 0) {
+    totalStock = inventoryItems.reduce((sum, inv) => sum + Number(inv.quantity_available ?? 0), 0);
+  }
 
   const numericPrice = item.price !== null && item.price !== undefined ? Number(item.price) : 0;
   const numericDiscount =
@@ -46,6 +57,7 @@ export const normalizeProduct = (item) => {
     product_id: item.external_id || item.sku || String(item.id),
     name: item.name,
     brand: item.brand,
+    brand_id: item.brand_id || null,
     category: item.category?.name || 'Uncategorized',
     category_slug: item.category?.slug || null,
     category_id: item.category_id,
@@ -54,7 +66,10 @@ export const normalizeProduct = (item) => {
     discountPercentage: Number.isFinite(numericDiscount) ? numericDiscount : 0,
     rating: numericRating !== null && Number.isFinite(numericRating) ? numericRating : null,
     stock: totalStock,
+    variants,
     inventory_items: inventoryItems,
+    specifications:
+      item.specifications && typeof item.specifications === 'object' ? item.specifications : null,
     description: item.description || '',
     image: primaryImageObj?.image_url || imageUrls[0] || null,
     images: imageUrls,
@@ -65,17 +80,71 @@ export const normalizeProduct = (item) => {
     sizes: Array.isArray(item.sizes) ? item.sizes : [],
     whySuits: item.why_suits || null,
     affiliate_url: item.affiliate_url || null,
+    is_trending: Boolean(item.is_trending),
+    is_best_seller: Boolean(item.is_best_seller),
+    is_featured: Boolean(item.is_featured),
+    popularity_score: Number(item.popularity_score ?? 0),
+    is_demo: Boolean(item.is_demo),
     is_active: item.is_active !== false,
   };
 };
 
-// 1. Fetch active categories from FastAPI (GET /api/categories)
+// 1. Public Categories, Brands, Collections, Facets, Storefront
 export const getCategories = async ({ signal } = {}) => {
   const data = await apiRequest('/api/categories', { method: 'GET', signal });
   return Array.isArray(data) ? data : [];
 };
 
-// 2. Fetch paginated, filtered, sorted products from FastAPI (GET /api/products)
+export const getBrands = async ({ signal } = {}) => {
+  const data = await apiRequest('/api/brands', { method: 'GET', signal });
+  return Array.isArray(data) ? data : [];
+};
+
+export const getCollections = async ({ featured, signal } = {}) => {
+  const query = {};
+  if (featured === true || featured === false) query.featured = String(featured);
+  const data = await apiRequest('/api/collections', { method: 'GET', query, signal });
+  return Array.isArray(data) ? data : [];
+};
+
+export const getCollectionBySlug = async (slug, { limit = 20, offset = 0, signal } = {}) => {
+  const data = await apiRequest(`/api/collections/${encodeURIComponent(slug)}`, {
+    method: 'GET',
+    query: { limit, offset },
+    signal,
+  });
+  return {
+    collection: data?.collection || null,
+    items: Array.isArray(data?.items) ? data.items.map(normalizeProduct).filter(Boolean) : [],
+    total: Number(data?.total ?? 0),
+    limit: Number(data?.limit ?? limit),
+    offset: Number(data?.offset ?? offset),
+  };
+};
+
+export const getCatalogFacets = async ({ signal } = {}) => {
+  return apiRequest('/api/catalog/facets', { method: 'GET', signal });
+};
+
+export const getStorefront = async ({ signal } = {}) => {
+  const data = await apiRequest('/api/storefront', { method: 'GET', signal });
+  const sections = Array.isArray(data?.sections)
+    ? data.sections.map((sec) => ({
+        ...sec,
+        products: Array.isArray(sec.products)
+          ? sec.products.map(normalizeProduct).filter(Boolean)
+          : [],
+        collections: Array.isArray(sec.collections) ? sec.collections : [],
+      }))
+    : [];
+  return {
+    sections,
+    total_active_products: Number(data?.total_active_products ?? 0),
+    total_active_collections: Number(data?.total_active_collections ?? 0),
+  };
+};
+
+// 2. Paginated, filtered, sorted products (GET /api/products)
 export const getProducts = async (paramsOrLimit = {}, legacyOffset = 0) => {
   const params =
     typeof paramsOrLimit === 'number'
@@ -84,14 +153,26 @@ export const getProducts = async (paramsOrLimit = {}, legacyOffset = 0) => {
 
   const {
     category,
+    brand,
+    collection,
     search,
+    minPrice,
+    min_price,
     maxPrice,
     max_price,
+    size,
+    color,
+    occasion,
     style,
     gender,
+    onSale,
+    on_sale,
+    inStock,
+    in_stock,
     sort,
     limit = 12,
     offset = 0,
+    page,
     signal,
   } = params;
 
@@ -101,22 +182,24 @@ export const getProducts = async (paramsOrLimit = {}, legacyOffset = 0) => {
     sort: sort || 'recommended',
   };
 
+  if (page) query.page = page;
   if (category && category !== 'all' && category.toUpperCase() !== 'VIEW ALL') {
     query.category = category;
   }
-  if (search && search.trim()) {
-    query.search = search.trim();
-  }
-  const effectiveMaxPrice = max_price !== undefined ? max_price : maxPrice;
-  if (effectiveMaxPrice !== undefined && effectiveMaxPrice !== null && effectiveMaxPrice !== '') {
-    query.max_price = effectiveMaxPrice;
-  }
-  if (style && style.trim() && style.toLowerCase() !== 'all') {
-    query.style = style.trim();
-  }
-  if (gender && gender.trim() && gender.toLowerCase() !== 'all') {
-    query.gender = gender.trim();
-  }
+  if (brand && brand !== 'all') query.brand = brand;
+  if (collection && collection !== 'all') query.collection = collection;
+  if (search && search.trim()) query.search = search.trim();
+  const effMin = min_price !== undefined ? min_price : minPrice;
+  if (effMin !== undefined && effMin !== null && effMin !== '') query.min_price = effMin;
+  const effMax = max_price !== undefined ? max_price : maxPrice;
+  if (effMax !== undefined && effMax !== null && effMax !== '') query.max_price = effMax;
+  if (size && size !== 'all') query.size = size;
+  if (color && color !== 'all') query.color = color;
+  if (occasion && occasion !== 'all') query.occasion = occasion;
+  if (style && style.trim() && style.toLowerCase() !== 'all') query.style = style.trim();
+  if (gender && gender.trim() && gender.toLowerCase() !== 'all') query.gender = gender.trim();
+  if (onSale || on_sale) query.on_sale = 'true';
+  if (inStock || in_stock) query.in_stock = 'true';
 
   const data = await apiRequest('/api/products', { method: 'GET', query, signal });
   const items = Array.isArray(data?.items) ? data.items.map(normalizeProduct).filter(Boolean) : [];
@@ -130,19 +213,14 @@ export const getProducts = async (paramsOrLimit = {}, legacyOffset = 0) => {
   };
 };
 
-// 3. Fetch products by category name or slug
 export const getProductsByCategory = (category, limit = 12, offset = 0, extra = {}) =>
   getProducts({ ...extra, category, limit, offset });
 
-// 4. Search products via backend query
 export const searchProducts = (query, extra = {}) => {
-  if (!query || !query.trim()) {
-    return getProducts({ ...extra });
-  }
+  if (!query || !query.trim()) return getProducts({ ...extra });
   return getProducts({ ...extra, search: query.trim() });
 };
 
-// 5. Fetch single product detail from FastAPI (GET /api/products/{product_identifier})
 export const getProductById = async (productIdentifier, { signal } = {}) => {
   if (productIdentifier === undefined || productIdentifier === null || productIdentifier === '') {
     throw new Error('Product identifier is required.');
@@ -154,8 +232,18 @@ export const getProductById = async (productIdentifier, { signal } = {}) => {
   return normalizeProduct(data);
 };
 
-// 6. Generate real Google Gemini outfit recommendation via FastAPI (POST /api/style/recommend)
-// Sends Authorization header automatically when the user is signed in (guest styling stays supported).
+export const getRelatedProducts = async (productIdentifier, { limit = 4, signal } = {}) => {
+  if (productIdentifier === undefined || productIdentifier === null || productIdentifier === '') {
+    return [];
+  }
+  const data = await apiRequest(
+    `/api/products/${encodeURIComponent(String(productIdentifier))}/related`,
+    { method: 'GET', query: { limit }, signal }
+  );
+  return Array.isArray(data) ? data.map(normalizeProduct).filter(Boolean) : [];
+};
+
+// 3. Google Gemini AI Stylist (POST /api/style/recommend)
 export const generateAIRecommendation = async (
   userPreferences,
   { photoFile = null, signal = undefined } = {}
@@ -207,19 +295,15 @@ export const generateAIRecommendation = async (
   });
 };
 
-// 7. Build deterministic balanced outfits from real PostgreSQL products (POST /api/budget/build)
+// 4. Deterministic Budget Outfit Builder (POST /api/budget/build)
 export const buildBudgetOutfits = async (params = {}, { signal } = {}) => {
   const payload = {
     budget: Number(params.budget),
     variant_offset: Number(params.variant_offset || 0),
   };
 
-  if (params.occasion && params.occasion.trim()) {
-    payload.occasion = params.occasion.trim();
-  }
-  if (params.style && params.style.trim()) {
-    payload.style = params.style.trim();
-  }
+  if (params.occasion && params.occasion.trim()) payload.occasion = params.occasion.trim();
+  if (params.style && params.style.trim()) payload.style = params.style.trim();
   if (params.gender && params.gender.trim() && params.gender.toLowerCase() !== 'all') {
     payload.gender = params.gender.trim();
   }

@@ -1,19 +1,25 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Heart, Star, Eye } from 'lucide-react';
 
 export default function ProductCard({ product, onSelect, onFavorite, isFavorite = false }) {
   const hasRating = product.rating !== null && product.rating !== undefined;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [product.image]);
 
   return (
     <div className="group flex flex-col bg-[#EFEDE8]/50 border border-[#D8D6D1] transition-all hover:shadow-lg">
       {/* Product Image Container */}
       <div className="relative aspect-[3/4] overflow-hidden bg-[#EFEDE8] flex items-center justify-center">
-        {product.image ? (
+        {product.image && !imgFailed ? (
           <img
             src={product.image}
             alt={product.name}
             className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
             loading="lazy"
+            onError={() => setImgFailed(true)}
           />
         ) : (
           <span className="text-[10px] uppercase tracking-[0.25em] text-[#777777]">
@@ -29,6 +35,11 @@ export default function ProductCard({ product, onSelect, onFavorite, isFavorite 
           {product.discountPercentage > 0 && (
             <span className="bg-[#181818] text-emerald-400 text-[8px] uppercase tracking-wider px-1.5 py-0.5 font-bold border border-emerald-400/30">
               -{Math.round(product.discountPercentage)}% OFF
+            </span>
+          )}
+          {product.is_demo && (
+            <span className="bg-[#EFEDE8]/95 text-[#333333] text-[8px] uppercase tracking-wider px-1.5 py-0.5 font-semibold border border-[#D8D6D1]">
+              DEMO
             </span>
           )}
         </div>
