@@ -57,6 +57,12 @@ def _parse_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _clean_url(raw: Optional[str]) -> Optional[str]:
+    if not raw or not raw.strip():
+        return None
+    return raw.strip().rstrip("/")
+
+
 class Settings(BaseModel):
     app_name: str = "STYLE CULTURE API"
     app_version: str = "1.0.0"
@@ -75,6 +81,11 @@ class Settings(BaseModel):
     cors_origins: List[str] = Field(default_factory=list)
     cors_allow_credentials: bool = True
 
+    # Supabase Auth (JWKS for RS256/ES256, optional legacy HS256 secret)
+    supabase_url: Optional[str] = None
+    supabase_anon_key: Optional[str] = None
+    supabase_jwt_secret: Optional[str] = None
+
     # External services (configured via env; secrets never hardcoded)
     gemini_api_key: Optional[str] = None
     cloudinary_cloud_name: Optional[str] = None
@@ -84,6 +95,22 @@ class Settings(BaseModel):
     @property
     def is_database_configured(self) -> bool:
         return bool(self.database_url)
+
+    @property
+    def is_supabase_auth_configured(self) -> bool:
+        return bool(self.supabase_url or self.supabase_jwt_secret)
+
+    @property
+    def supabase_jwks_url(self) -> Optional[str]:
+        if not self.supabase_url:
+            return None
+        return f"{self.supabase_url}/auth/v1/.well-known/jwks.json"
+
+    @property
+    def supabase_issuer(self) -> Optional[str]:
+        if not self.supabase_url:
+            return None
+        return f"{self.supabase_url}/auth/v1"
 
     @property
     def allow_credentials(self) -> bool:
@@ -108,6 +135,9 @@ def get_settings() -> Settings:
         db_echo=_parse_bool("DB_ECHO", False),
         cors_origins=_parse_origins(os.getenv("CORS_ORIGINS")),
         cors_allow_credentials=_parse_bool("CORS_ALLOW_CREDENTIALS", True),
+        supabase_url=_clean_url(os.getenv("SUPABASE_URL")),
+        supabase_anon_key=os.getenv("SUPABASE_ANON_KEY") or None,
+        supabase_jwt_secret=os.getenv("SUPABASE_JWT_SECRET") or None,
         gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
         cloudinary_cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME") or None,
         cloudinary_api_key=os.getenv("CLOUDINARY_API_KEY") or None,

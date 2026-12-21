@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import Boolean, CheckConstraint, Float, Integer, Numeric, String
+from sqlalchemy import JSON, Boolean, CheckConstraint, Date, Float, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -28,17 +29,25 @@ class User(Base, TimestampMixin):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Links strictly to Supabase auth.users.id (JWT "sub")
+    supabase_user_id: Mapped[Optional[str]] = mapped_column(
+        String(64), unique=True, nullable=True, index=True
+    )
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
-    # Populated in Phase 2 when authentication is implemented
+    # Unused with Supabase Auth; retained nullable for schema compatibility (never stores plaintext)
     password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
+    phone: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     gender: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    date_of_birth: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     height_cm: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     body_shape: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     skin_tone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     preferred_size: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     preferred_style: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    preferred_colors: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True)
     preferred_budget: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 2), nullable=True)
+    preferred_occasions: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True)
     photo_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

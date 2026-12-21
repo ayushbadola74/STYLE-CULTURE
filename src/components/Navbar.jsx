@@ -1,10 +1,18 @@
 import React, { useState } from 'react';
 import { Menu, Search, Heart, User, Sparkles } from 'lucide-react';
 import FullscreenMenu from './FullscreenMenu';
+import { useAuth } from '../context/AuthContext';
 
-export default function Navbar({ activePage, setActivePage, favoritesCount = 0 }) {
+export default function Navbar({ activePage, setActivePage, favoritesCount = 0, onOpenAuth }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { isAuthenticated, authUser, profile } = useAuth();
   const isDarkHero = activePage === 'home';
+
+  const accountLabel = isAuthenticated
+    ? (profile?.name || authUser?.user_metadata?.full_name || authUser?.email?.split('@')[0] || 'ACCOUNT')
+        .split(' ')[0]
+        .toUpperCase()
+    : 'SIGN IN';
 
   const textColor = isDarkHero ? 'text-[#EFEDE8]' : 'text-[#000000]';
   const subtextColor = isDarkHero ? 'text-[#EFEDE8]/70' : 'text-[#777777]';
@@ -95,11 +103,11 @@ export default function Navbar({ activePage, setActivePage, favoritesCount = 0 }
               </button>
 
               <button 
-                onClick={() => setActivePage('dashboard')}
+                onClick={() => (isAuthenticated ? setActivePage('dashboard') : onOpenAuth ? onOpenAuth('login') : setActivePage('dashboard'))}
                 className={`flex items-center gap-1.5 ${textColor} font-bold hover:opacity-70 transition-opacity text-[11px]`}
               >
                 <User className="w-4 h-4" />
-                <span className="hidden sm:inline">ACCOUNT</span>
+                <span className="hidden sm:inline">{accountLabel}</span>
               </button>
             </div>
           </div>

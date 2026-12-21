@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Toast from './components/Toast';
+import AuthModal from './components/AuthModal';
 import Home from './pages/Home';
 import AIStylist from './pages/AIStylist';
 import ProductCatalog from './pages/ProductCatalog';
@@ -44,6 +45,13 @@ export default function App() {
 
   // Toast notification state
   const [toast, setToast] = useState({ message: '', type: 'success' });
+
+  // Auth modal state
+  const [authModal, setAuthModal] = useState({ open: false, mode: 'login' });
+
+  const openAuthModal = (mode = 'login') => {
+    setAuthModal({ open: true, mode });
+  };
 
   // Sync state with localStorage
   useEffect(() => {
@@ -139,6 +147,7 @@ export default function App() {
         activePage={activePage}
         setActivePage={handleNavigate}
         favoritesCount={favorites.length}
+        onOpenAuth={openAuthModal}
       />
 
       {/* Main Content Router */}
@@ -195,6 +204,8 @@ export default function App() {
             onRemoveSavedOutfit={handleRemoveSavedOutfit}
             onRemoveFavorite={handleRemoveFavorite}
             setActivePage={handleNavigate}
+            onOpenAuth={openAuthModal}
+            showToast={showToast}
           />
         )}
 
@@ -272,6 +283,14 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Auth Modal */}
+      <AuthModal
+        isOpen={authModal.open}
+        initialMode={authModal.mode}
+        onClose={() => setAuthModal((prev) => ({ ...prev, open: false }))}
+        onSuccess={(message) => showToast(message, 'success')}
+      />
 
       {/* Global Toast */}
       {toast.message && (

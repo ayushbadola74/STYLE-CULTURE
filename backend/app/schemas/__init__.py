@@ -38,6 +38,7 @@ from app.schemas.order import (
     OrderStatusUpdate,
 )
 from app.schemas.user import (
+    AuthMeResponse,
     UserProfileBase,
     UserProfileCreate,
     UserProfileResponse,
@@ -50,6 +51,7 @@ __all__ = [
     "ErrorResponse",
     "HealthResponse",
     "DatabaseHealthResponse",
+    "AuthMeResponse",
     "UserProfileBase",
     "UserProfileCreate",
     "UserProfileUpdate",
