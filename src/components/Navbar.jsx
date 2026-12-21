@@ -19,7 +19,7 @@ export default function Navbar({ activePage, setActivePage, favoritesCount = 0 }
         <div className="py-5 text-center flex flex-col items-center justify-center">
           <button onClick={() => setActivePage('home')} className="group flex flex-col items-center">
             <span className={`font-serif-editorial text-3xl md:text-4xl tracking-[0.25em] font-bold ${textColor} group-hover:opacity-80 transition-opacity`}>
-              STYLECULTURE
+              STYLE CULTURE
             </span>
             <span className={`block text-[10px] uppercase tracking-[0.4em] ${subtextColor} mt-1 font-sans font-semibold`}>
               AI FASHION TECH

@@ -37,7 +37,7 @@ export default function FullscreenMenu({ isOpen, onClose, onNavigate }) {
                 { name: "COLLECTIONS", page: "catalog" },
                 { name: "BUDGET LOOKS", page: "budget-collection" },
                 { name: "MY DASHBOARD", page: "dashboard" },
-                { name: "ABOUT STYLECULTURE", page: "about" },
+                { name: "ABOUT STYLE CULTURE", page: "about" },
               ].map((item, idx) => (
                 <div key={idx} className="group flex items-center justify-between border-b border-[#D8D6D1]/40 pb-3">
                   <button

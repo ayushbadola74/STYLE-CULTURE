@@ -514,7 +514,7 @@ export default function AIStylist({ initialBudget = 5000, onSaveOutfit, showToas
             <div className="bg-[#181818] text-[#EFEDE8] p-8 md:p-12 border border-[#333333] flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
               <div>
                 <span className="text-[10px] uppercase tracking-[0.3em] text-amber-400 font-semibold block mb-2">
-                  STYLECULTURE EDIT
+                  STYLE CULTURE EDIT
                 </span>
                 <h2 className="font-serif-editorial text-4xl md:text-5xl font-light text-[#EFEDE8]">
                   YOUR personalized LOOK IS READY

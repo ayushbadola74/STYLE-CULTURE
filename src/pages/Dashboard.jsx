@@ -38,7 +38,7 @@ export default function Dashboard({ savedOutfits = [], favorites = [], onSelectP
                 Welcome back, {userProfile.name}
               </h1>
               <p className="text-xs text-[#777777] uppercase tracking-widest">
-                MY STYLECULTURE MEMBER • CAPSTONE MVP
+                MY STYLE CULTURE MEMBER • CAPSTONE MVP
               </p>
             </div>
           </div>

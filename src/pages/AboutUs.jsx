@@ -16,14 +16,14 @@ export default function AboutUs({ setActivePage }) {
         {/* Main Brand Hero Statement */}
         <div className="text-center max-w-4xl mx-auto space-y-6">
           <span className="text-[10px] uppercase tracking-[0.4em] text-[#777777] font-semibold">
-            ABOUT STYLECULTURE
+            ABOUT STYLE CULTURE
           </span>
           <h1 className="font-serif-editorial text-5xl sm:text-7xl md:text-8xl font-light leading-[0.95] text-[#000000]">
             FASHION SHOULD FEEL PERSONAL.<br />
             <span className="italic font-extralight text-[#777777]">NOT EXPENSIVE.</span>
           </h1>
           <p className="text-xs sm:text-sm uppercase tracking-[0.2em] text-[#333333] max-w-2xl mx-auto font-sans leading-relaxed pt-4">
-            STYLECULTURE was created to make personalized styling accessible to everyone. Instead of asking people to blindly follow trends, we help them discover what works for them — and what works within their budget.
+            STYLE CULTURE was created to make personalized styling accessible to everyone. Instead of asking people to blindly follow trends, we help them discover what works for them — and what works within their budget.
           </p>
         </div>
 

@@ -9,7 +9,7 @@ export default function Footer({ setActivePage }) {
         <div className="border-b border-[#333333] pb-16 flex flex-col md:flex-row justify-between items-start md:items-end gap-8">
           <div>
             <span className="text-[10px] uppercase tracking-[0.4em] text-[#777777] font-semibold block mb-4">
-              THE STYLECULTURE PHILOSOPHY
+              THE STYLE CULTURE PHILOSOPHY
             </span>
             <h2 className="font-serif-editorial text-4xl sm:text-6xl md:text-7xl font-light tracking-wide text-[#EFEDE8]">
               STYLE SMARTER.<br />
@@ -114,7 +114,7 @@ export default function Footer({ setActivePage }) {
           <div className="space-y-4">
             <span className="text-[10px] text-[#777777] tracking-[0.3em]">CAPSTONE METADATA</span>
             <p className="text-[11px] text-[#777777] lowercase tracking-normal font-sans leading-relaxed">
-              STYLECULTURE is an AI personal styling prototype designed for MBA/Engineering Capstone presentation.
+              STYLE CULTURE is an AI personal styling prototype designed for MBA/Engineering Capstone presentation.
             </p>
             <div className="text-[10px] text-[#EFEDE8] font-mono">
               STATUS: MVP ACTIVE
@@ -124,7 +124,7 @@ export default function Footer({ setActivePage }) {
 
         {/* Bottom Bar */}
         <div className="pt-12 border-t border-[#333333] flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] uppercase tracking-widest text-[#777777]">
-          <span>© 2026 STYLECULTURE. ALL RIGHTS RESERVED.</span>
+          <span>© 2026 STYLE CULTURE. ALL RIGHTS RESERVED.</span>
           <span>WE DON'T JUST TELL YOU WHAT LOOKS GOOD — WE TELL YOU WHAT LOOKS GOOD ON YOU WITHIN YOUR BUDGET.</span>
           <span>INDIA</span>
         </div>

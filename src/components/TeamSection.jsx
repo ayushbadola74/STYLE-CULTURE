@@ -48,7 +48,7 @@ export default function TeamSection() {
             LEADERSHIP & FOUNDERS
           </span>
           <h2 className="font-serif-editorial text-4xl md:text-5xl font-light text-[#000000]">
-            The Team Behind STYLECULTURE
+            The Team Behind STYLE CULTURE
           </h2>
           <p className="text-xs uppercase tracking-widest text-[#777777]">
             Combining fashion curation, software engineering & financial strategy.

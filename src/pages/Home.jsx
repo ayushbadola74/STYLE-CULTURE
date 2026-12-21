@@ -90,7 +90,7 @@ export default function Home({ setActivePage, products, onSelectProduct, onFavor
           {/* Solution Banner */}
           <div className="p-10 bg-[#181818] text-[#EFEDE8] border border-[#333333] flex flex-col md:flex-row items-center justify-between gap-8">
             <div className="space-y-2">
-              <span className="text-[10px] uppercase tracking-[0.3em] text-amber-400 font-semibold">THE STYLECULTURE SOLUTION</span>
+              <span className="text-[10px] uppercase tracking-[0.3em] text-amber-400 font-semibold">THE STYLE CULTURE SOLUTION</span>
               <h3 className="font-serif-editorial text-3xl font-light">We don't just tell you what looks good.</h3>
               <p className="text-xs text-[#777777] uppercase tracking-wider">We tell you what looks good on YOU — strictly within YOUR budget.</p>
             </div>
@@ -112,7 +112,7 @@ export default function Home({ setActivePage, products, onSelectProduct, onFavor
               SIMPLE 4-STEP PROCESS
             </span>
             <h2 className="font-serif-editorial text-4xl md:text-5xl font-light text-[#000000]">
-              How STYLECULTURE Works
+              How STYLE CULTURE Works
             </h2>
           </div>
 
@@ -196,7 +196,7 @@ export default function Home({ setActivePage, products, onSelectProduct, onFavor
               STARTUP REVENUE MODEL
             </span>
             <h2 className="font-serif-editorial text-4xl md:text-5xl font-light text-[#EFEDE8]">
-              How STYLECULTURE Grows & Monetizes
+              How STYLE CULTURE Grows & Monetizes
             </h2>
             <p className="text-xs uppercase tracking-widest text-[#777777]">
               Multiple scalable revenue streams supporting our ₹25 Lakh seed capitalization.

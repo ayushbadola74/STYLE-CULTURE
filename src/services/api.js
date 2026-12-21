@@ -1,4 +1,4 @@
-// STYLECULTURE Central API Service Layer
+// STYLE CULTURE Central API Service Layer
 // Integrates live DummyJSON Products API with INR Currency Conversion & Caching
 
 export const INR_CONVERSION_RATE = 85;
@@ -43,7 +43,7 @@ export const normalizeProduct = (item) => {
     id: item.id,
     product_id: `dj_${item.id}`,
     name: item.title,
-    brand: item.brand || "STYLECULTURE SELECT",
+    brand: item.brand || "STYLE CULTURE SELECT",
     category: categoryName,
     api_category: item.category,
     price: priceINR,

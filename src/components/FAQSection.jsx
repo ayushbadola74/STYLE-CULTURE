@@ -6,8 +6,8 @@ export default function FAQSection() {
 
   const faqs = [
     {
-      q: "How does STYLECULTURE work?",
-      a: "STYLECULTURE takes your full-body photo, height, body shape, skin tone, clothing size, occasion, and maximum budget target. Our Gemini AI analyzes color harmonies and body proportions, while our backend recommendation engine selects real products staying strictly within your budget."
+      q: "How does STYLE CULTURE work?",
+      a: "STYLE CULTURE takes your full-body photo, height, body shape, skin tone, clothing size, occasion, and maximum budget target. Our Gemini AI analyzes color harmonies and body proportions, while our backend recommendation engine selects real products staying strictly within your budget."
     },
     {
       q: "How does the AI analyze my style?",
@@ -30,12 +30,12 @@ export default function FAQSection() {
       a: "Absolutely. Choose from College, Date, Office, Party, Wedding, Travel, Dinner, Interview, Everyday, or Festival to ensure recommended style formality matches your destination."
     },
     {
-      q: "Does STYLECULTURE sell the clothes directly?",
-      a: "STYLECULTURE operates on an affiliate & marketplace partner model. When you click 'Shop Look', we direct you to partner brand stores (Zara, H&M, Ajio, Myntra, etc.) where you can purchase directly."
+      q: "Does STYLE CULTURE sell the clothes directly?",
+      a: "STYLE CULTURE operates on an affiliate & marketplace partner model. When you click 'Shop Look', we direct you to partner brand stores (Zara, H&M, Ajio, Myntra, etc.) where you can purchase directly."
     },
     {
       q: "Can I save my favorite outfits?",
-      a: "Yes. Every generated look can be saved to your personalized Dashboard ('My Styleculture') under Saved Looks or added to your Favorites for quick access during shopping."
+      a: "Yes. Every generated look can be saved to your personalized Dashboard ('My Style Culture') under Saved Looks or added to your Favorites for quick access during shopping."
     }
   ];
 
